@@ -94,6 +94,8 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
 #endif
     r = pinzaAbrir();
     if (r != RES_OK) return r;
+    r = brazoBajar();
+    if (r != RES_OK) return r;
 
     // 4) Barrido lento hacia el fondo del yacimiento buscando el color de un cubo
     confirmaciones = 0;
@@ -119,6 +121,8 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
       if (tipo < N_RECURSOS && (aceptar & (1u << tipo))) {
         r = pinzaCerrar();
         if (r != RES_OK) return r;
+        r = brazoSubir();          // transporte con el cubo levantado
+        if (r != RES_OK) return r;
         r = salirDeYacimiento();
         if (r != RES_OK) return r;
         recogido = tipo;
@@ -126,11 +130,14 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
         return RES_OK;
       }
       // Cubo no útil: se deja donde está
-      r = salirDeYacimiento();
+      r = brazoSubir();
+      if (r == RES_OK) r = salirDeYacimiento();
       return r == RES_OK ? RES_RECHAZADO : r;
     }
 
     // 6) Nada en este carril (o límite de tiempo): salir y probar el siguiente
+    r = brazoSubir();
+    if (r != RES_OK) return r;
     r = salirDeYacimiento();
     if (r != RES_OK) return r;
   }
@@ -162,9 +169,13 @@ Res misionDepositar(uint8_t zona) {
   float tx, ty;
   Res r = acercarA(zonaCX(zona) + HUECOS_DX[hueco], ZONA_CUBO_Y, DIST_CUBO_CM, zona, tx, ty);
   if (r != RES_OK) return r;
+  r = brazoBajar();
+  if (r != RES_OK) return r;
   r = pinzaAbrir();
   if (r != RES_OK) return r;
   mundoDepositado(zona, tipo);
+  r = brazoSubir();
+  if (r != RES_OK) return r;
   return volverA(tx, ty);   // marcha atrás hasta el punto de giro
 }
 
@@ -177,6 +188,10 @@ Res misionLeerTarjeta() {
   float tx, ty;
   Res r = acercarA(zonaCX(Z_OBS), ZONA_CY, DIST_COLOR_CM, Z_OBS, tx, ty);
   if (r != RES_OK) return r;
+#if TARJETA_CON_BRAZO_BAJADO
+  r = brazoBajar();
+  if (r != RES_OK) return r;
+#endif
   if (esperar(150) != RES_OK) return RES_ABORTADO;
   uint8_t clase = leerClase(MASCARA_TARJETA, 7);
   uint8_t estado = estadoDeClase(clase);
@@ -186,6 +201,8 @@ Res misionLeerTarjeta() {
   } else {
     mundoTarjeta(estado);
   }
+  r = brazoSubir();
+  if (r != RES_OK) return r;
   return volverA(tx, ty);
 }
 

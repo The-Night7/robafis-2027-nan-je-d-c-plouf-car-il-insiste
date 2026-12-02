@@ -38,6 +38,7 @@ struct EstadoRobot {
   int8_t yacActual;        // yacimiento tocado (-1 ninguno)
   uint32_t tEntradaYac;
   uint8_t pinzaCerrada;
+  uint8_t brazoBajado;
   const char* accion;      // texto corto para la telemetría
   int8_t zonaObjetivo;
 };
@@ -89,3 +90,7 @@ Res esperar(uint32_t ms);
 // --- Pinza ----------------------------------------------------------------------
 Res pinzaAbrir();
 Res pinzaCerrar();
+
+// --- Brazo ----------------------------------------------------------------------
+Res brazoSubir();
+Res brazoBajar();

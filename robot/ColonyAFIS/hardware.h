@@ -17,6 +17,8 @@ long hwPulsosDer();
 
 void hwPinzaPwm(int pwm);           // + = cerrar
 long hwPulsosPinza();
+void hwBrazoPwm(int pwm);           // + = bajar
+long hwPulsosBrazo();
 
 void hwGiroCalibrar();              // el robot debe estar inmóvil (~1 s)
 bool hwGiroPresente();

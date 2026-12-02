@@ -436,5 +436,7 @@ void telemetriaEnviar() {
   OUT.print(msEnYacimiento() / 1000);
   OUT.print(F(" pz="));
   OUT.print(R.pinzaCerrada);
+  OUT.print(F(" br="));
+  OUT.print(R.brazoBajado);
   finLinea();
 }

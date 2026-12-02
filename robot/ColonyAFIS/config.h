@@ -14,14 +14,16 @@
 // ----------------------------------------------------------------------------
 // Puertos (MegaPi)
 // ----------------------------------------------------------------------------
-#define SLOT_MOTOR_IZQ        1      // SLOT1..SLOT4 (motores 185 rpm con codificador)
-#define SLOT_MOTOR_DER        2
-#define SLOT_PINZA            3      // motor 86 rpm de la pinza
+#define SLOT_BRAZO            1      // 1B: motor que sube/baja el brazo
+#define SLOT_MOTOR_IZQ        2      // 2B: oruga izquierda
+#define SLOT_MOTOR_DER        3      // 3B: oruga derecha
+#define SLOT_PINZA            4      // 4B: pinza
 #define SENTIDO_MOTOR_IZQ    (-1)    // +1 o -1 para que PWM>0 = avanzar
 #define SENTIDO_MOTOR_DER    (+1)
 #define SENTIDO_COD_IZQ      (-1)    // +1 o -1 para que los pulsos crezcan al avanzar
 #define SENTIDO_COD_DER      (+1)
 #define SENTIDO_PINZA        (+1)    // +1 o -1 para que PWM>0 = cerrar
+#define SENTIDO_BRAZO        (+1)    // +1 o -1 para que PWM>0 = bajar
 
 #define PUERTO_ULTRASONIDO    PORT_7
 #define PUERTO_SIGUELINEAS    PORT_5
@@ -88,6 +90,17 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 #define PINZA_PULSOS_CIERRE   900     // recorrido abierta -> cerrada (pulsos)
 #define PINZA_MS              700
 #define PINZA_TIMEOUT_MS      1500
+
+// ----------------------------------------------------------------------------
+// Brazo. Al encender el robot, el brazo debe estar ARRIBA (posición 0).
+// Se baja para coger, depositar y leer la tarjeta; se sube para transportar.
+// ----------------------------------------------------------------------------
+#define USAR_BRAZO            1
+#define BRAZO_PWM             160
+#define BRAZO_PWM_SOSTENER    0       // >0 si el brazo cae solo por su peso
+#define BRAZO_PULSOS_BAJAR    600     // recorrido arriba -> abajo (pulsos)
+#define BRAZO_TIMEOUT_MS      2000
+#define TARJETA_CON_BRAZO_BAJADO 1    // 1 si el sensor de color va en la pinza/brazo
 
 // ----------------------------------------------------------------------------
 // Búsqueda del cubo dentro del yacimiento (20x20 cm)

@@ -343,6 +343,8 @@ $("btn-p-girar").addEventListener("click", () => enviar(`PRUEBA GIRAR ${$<HTMLIn
 $("btn-p-abrir").addEventListener("click", () => enviar("PRUEBA PINZA ABRIR"));
 $("btn-p-cerrar").addEventListener("click", () => enviar("PRUEBA PINZA CERRAR"));
 $("btn-p-giro").addEventListener("click", () => enviar("PRUEBA GIROSCOPIO"));
+$("btn-p-subir").addEventListener("click", () => enviar("PRUEBA BRAZO SUBIR"));
+$("btn-p-bajar").addEventListener("click", () => enviar("PRUEBA BRAZO BAJAR"));
 $("form-terminal").addEventListener("submit", (e) => {
   e.preventDefault();
   const i = $<HTMLInputElement>("terminal");

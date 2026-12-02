@@ -42,6 +42,11 @@ static void ejecutarPrueba() {
       evento(F("PRUEBA"));
       OUT.print(F(" pinza_pulsos=")); OUT.print(hwPulsosPinza());
       break;
+    case 5:
+      r = arg > 0.5f ? brazoBajar() : brazoSubir();
+      evento(F("PRUEBA"));
+      OUT.print(F(" brazo_pulsos=")); OUT.print(hwPulsosBrazo());
+      break;
     case 4:
       hwGiroCalibrar();
       reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
@@ -94,6 +99,7 @@ void loop() {
       OUT.print(P.reanudarColonia ? F(" pos=COLONIA") : F(" pos=SITIO"));
       finLinea();
       pinzaAbrir();   // el árbitro ha retirado el cubo eventual
+      brazoSubir();
     }
   }
 

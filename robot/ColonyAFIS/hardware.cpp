@@ -6,11 +6,12 @@
 // ---------------------------------------------------------------------------
 // Codificadores: una rutina de interrupción por motor (como el firmware oficial)
 // ---------------------------------------------------------------------------
-static MeEncoderOnBoard encIzq, encDer, encPinza;
+static MeEncoderOnBoard encIzq, encDer, encPinza, encBrazo;
 
 static void isrIzq()   { if (digitalRead(encIzq.getPortB()) == 0) encIzq.pulsePosMinus(); else encIzq.pulsePosPlus(); }
 static void isrDer()   { if (digitalRead(encDer.getPortB()) == 0) encDer.pulsePosMinus(); else encDer.pulsePosPlus(); }
 static void isrPinza() { if (digitalRead(encPinza.getPortB()) == 0) encPinza.pulsePosMinus(); else encPinza.pulsePosPlus(); }
+static void isrBrazo() { if (digitalRead(encBrazo.getPortB()) == 0) encBrazo.pulsePosMinus(); else encBrazo.pulsePosPlus(); }
 
 static long leerPulsos(MeEncoderOnBoard& e) {
   noInterrupts();
@@ -76,6 +77,9 @@ void hwIniciar() {
   prepararEncoder(encIzq, SLOT_MOTOR_IZQ, isrIzq);
   prepararEncoder(encDer, SLOT_MOTOR_DER, isrDer);
   prepararEncoder(encPinza, SLOT_PINZA, isrPinza);
+#if USAR_BRAZO
+  prepararEncoder(encBrazo, SLOT_BRAZO, isrBrazo);
+#endif
 
   // PWM a ~970 Hz como el firmware MegaPi de Makeblock
   TCCR1A = _BV(WGM10);
@@ -158,6 +162,13 @@ long hwPulsosDer() { return leerPulsos(encDer) * SENTIDO_COD_DER; }
 
 void hwPinzaPwm(int pwm) { encPinza.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_PINZA); }
 long hwPulsosPinza() { return leerPulsos(encPinza) * SENTIDO_PINZA; }
+#if USAR_BRAZO
+void hwBrazoPwm(int pwm) { encBrazo.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_BRAZO); }
+long hwPulsosBrazo() { return leerPulsos(encBrazo) * SENTIDO_BRAZO; }
+#else
+void hwBrazoPwm(int) {}
+long hwPulsosBrazo() { return 0; }
+#endif
 
 float hwDistanciaUS() { return distUS; }
 uint8_t hwLinea() { return estadoLinea; }

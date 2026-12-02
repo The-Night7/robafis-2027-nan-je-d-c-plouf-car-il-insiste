@@ -5,7 +5,8 @@
 //    CONF DUR=<s> EST=<0..100|-1> ESTR=<EQUILIBRADA|AGRESIVA|ECOLOGICA|HABITAT> YAC=<AEM?>
 //    INICIO PARTIDA | INICIO AUTOTEST
 //    ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
-//    PRUEBA AVANZAR <cm> | PRUEBA GIRAR <grados> | PRUEBA PINZA ABRIR|CERRAR | PRUEBA GIROSCOPIO
+//    PRUEBA AVANZAR <cm> | PRUEBA GIRAR <grados> | PRUEBA PINZA ABRIR|CERRAR
+//    PRUEBA BRAZO SUBIR|BAJAR | PRUEBA GIROSCOPIO
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
 //    PARADA                  parada de emergencia
 //    REANUDAR [COLONIA]      reanudación (COLONIA = el mantenedor lo ha recolocado
@@ -153,6 +154,7 @@ static void procesar(char* linea) {
   if (!strcmp(orden, "FIN")) {
     hwParar();
     hwPinzaPwm(0);
+    hwBrazoPwm(0);
     g_abortar = true;
     R.modo = M_REPOSO;
     R.escenario = E_NINGUNO;
@@ -182,9 +184,11 @@ static void procesar(char* linea) {
     else if (!strcmp(tipo, "GIRAR")) P.prueba = 2;
     else if (!strcmp(tipo, "PINZA")) P.prueba = 3;
     else if (!strcmp(tipo, "GIROSCOPIO")) P.prueba = 4;
+    else if (!strcmp(tipo, "BRAZO")) P.prueba = 5;
     if (!P.prueba) { respuesta(F("PRUEBA_ERR"), F("desconocida")); return; }
     P.arg = arg ? atof(arg) : 0;
     if (P.prueba == 3) P.arg = (arg && toupper(arg[0]) == 'C') ? 1 : 0;
+    if (P.prueba == 5) P.arg = (arg && toupper(arg[0]) == 'B') ? 1 : 0;
   }
   else respuesta(F("ERROR"), F("orden_desconocida"));
 }

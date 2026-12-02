@@ -71,6 +71,7 @@ void marcarEnlace() { ultimoRx = millis(); }
 void paradaEmergencia(const __FlashStringHelper* motivo) {
   hwParar();
   hwPinzaPwm(0);
+  hwBrazoPwm(0);
   g_abortar = true;
   if (R.modo == M_MARCHA) {
     R.modo = M_PARADA;
@@ -85,6 +86,7 @@ void paradaEmergencia(const __FlashStringHelper* motivo) {
 void finEjecucion(const __FlashStringHelper* motivo) {
   hwParar();
   hwPinzaPwm(0);
+  hwBrazoPwm(0);
   g_abortar = true;
   R.modo = M_FIN;
   evento(F("FIN"));
@@ -417,3 +419,32 @@ static Res moverPinza(bool cerrar) {
 
 Res pinzaAbrir() { return moverPinza(false); }
 Res pinzaCerrar() { return moverPinza(true); }
+
+// ---------------------------------------------------------------------------
+// Brazo (posición por codificador; 0 = arriba al encender)
+// ---------------------------------------------------------------------------
+static Res moverBrazo(bool bajar) {
+#if USAR_BRAZO
+  const long objetivo = bajar ? BRAZO_PULSOS_BAJAR : 0;
+  const uint32_t t0 = millis();
+  uint32_t tMov = millis();
+  long prev = hwPulsosBrazo();
+  while (millis() - t0 < BRAZO_TIMEOUT_MS) {
+    tick();
+    if (g_abortar) { hwBrazoPwm(0); return RES_ABORTADO; }
+    long p = hwPulsosBrazo();
+    long e = objetivo - p;
+    if (labs(e) < 20) break;
+    if (labs(p - prev) > 3) { prev = p; tMov = millis(); }
+    if (millis() - tMov > 300 && millis() - t0 > 400) break;   // tope mecánico
+    int pwm = labs(e) < 80 ? BRAZO_PWM / 2 : BRAZO_PWM;        // frena al llegar
+    hwBrazoPwm(e > 0 ? pwm : -pwm);
+  }
+  hwBrazoPwm(bajar ? 0 : -BRAZO_PWM_SOSTENER);
+#endif
+  R.brazoBajado = bajar;
+  return RES_OK;
+}
+
+Res brazoSubir() { return moverBrazo(false); }
+Res brazoBajar() { return moverBrazo(true); }

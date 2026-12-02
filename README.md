@@ -16,9 +16,10 @@ Sistema completo para el concurso ROBAFIS 2026 (CDC v1.3, FAQ v2):
 
 | Elemento | Puerto por defecto |
 |---|---|
-| Motor oruga izquierda (185 rpm + codificador) | `SLOT1` |
-| Motor oruga derecha (185 rpm + codificador) | `SLOT2` |
-| Motor de la pinza (86 rpm + codificador) | `SLOT3` |
+| Motor del brazo (sube/baja) | `1B` → `SLOT_BRAZO 1` |
+| Oruga izquierda | `2B` → `SLOT_MOTOR_IZQ 2` |
+| Oruga derecha | `3B` → `SLOT_MOTOR_DER 3` |
+| Pinza | `4B` → `SLOT_PINZA 4` |
 | Sensor ultrasónico (mirando hacia delante, **por encima de los cubos**) | `PORT_7` |
 | Sigue-líneas (debajo, delante de las orugas) | `PORT_5` (desactiva `Serial2`, ver `USAR_SERIAL2`) |
 | Sensor de color (Me Color Sensor) | `PORT_6` |
@@ -58,6 +59,9 @@ Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre l
    `CM_POR_PULSO = CM_POR_PULSO × d / 100`.
 4. **Pinza**: «Abrir» / «Cerrar». Ajustar `PINZA_PULSOS_CIERRE` y `SENTIDO_PINZA`
    (o `PINZA_POR_TIEMPO 1` si no hay codificador).
+   **Brazo**: encender el robot con el brazo ARRIBA (posición de referencia), luego
+   «Bajar» / «Subir». Ajustar `SENTIDO_BRAZO` y `BRAZO_PULSOS_BAJAR`; si el brazo cae solo,
+   `BRAZO_PWM_SOSTENER` (p. ej. 40).
 5. **Geometría**: medir desde el centro de giro las distancias `FRENTE_SUELO_CM`,
    `DIST_TRASERA_CM`, `MEDIO_ANCHO_CM`, `DIST_CUBO_CM`, `DIST_COLOR_CM`, `DIST_LINEA_CM`.
    Toda la navegación (puntos de giro, aproximaciones, geocerca) se calcula a partir de ellas.
