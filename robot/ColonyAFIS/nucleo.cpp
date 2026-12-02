@@ -17,7 +17,9 @@ void mundoParadaEmergencia();
 // ---------------------------------------------------------------------------
 size_t Salida::write(uint8_t c) {
   Serial.write(c);
+#if USAR_SERIAL2
   Serial2.write(c);
+#endif
   Serial3.write(c);
   return 1;
 }

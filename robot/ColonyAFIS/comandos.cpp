@@ -210,7 +210,9 @@ static void leerPuerto(Stream& s, uint8_t i) {
 
 void comandosLeer() {
   leerPuerto(Serial, 0);
+#if USAR_SERIAL2
   leerPuerto(Serial2, 1);
+#endif
   leerPuerto(Serial3, 2);
 }
 

@@ -57,7 +57,9 @@ static void ejecutarPrueba() {
 
 void setup() {
   Serial.begin(BAUDIOS);
+#if USAR_SERIAL2
   Serial2.begin(BAUDIOS);
+#endif
   Serial3.begin(BAUDIOS);
   hwIniciar();
   colorIniciar();

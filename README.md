@@ -20,10 +20,10 @@ Sistema completo para el concurso ROBAFIS 2026 (CDC v1.3, FAQ v2):
 | Motor oruga derecha (185 rpm + codificador) | `SLOT2` |
 | Motor de la pinza (86 rpm + codificador) | `SLOT3` |
 | Sensor ultrasónico (mirando hacia delante, **por encima de los cubos**) | `PORT_7` |
-| Sigue-líneas (debajo, delante de las orugas) | `PORT_8` |
+| Sigue-líneas (debajo, delante de las orugas) | `PORT_5` (desactiva `Serial2`, ver `USAR_SERIAL2`) |
 | Sensor de color (Me Color Sensor) | `PORT_6` |
-| Giroscopio Me 3-Axis (I2C, dirección `0x68`) | I2C |
-| Módulo Bluetooth Makeblock | zócalo BT de la MegaPi (`Serial2`/`Serial3`) |
+| Giroscopio Me 3-Axis (I2C, dirección `0x68`) | cualquier puerto libre (p. ej. `PORT_8`); si falta, se usan solo los codificadores |
+| Módulo Bluetooth Makeblock | zócalo BT de la MegaPi (`Serial3`) |
 
 El sensor de color debe ver **el suelo justo delante del robot, entre las mandíbulas de la pinza**
 (orientado hacia abajo, a 1–3 cm): así ve el cubo cuando entra en la pinza y la tarjeta de estado

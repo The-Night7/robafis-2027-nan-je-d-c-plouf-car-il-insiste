@@ -24,7 +24,7 @@
 #define SENTIDO_PINZA        (+1)    // +1 o -1 para que PWM>0 = cerrar
 
 #define PUERTO_ULTRASONIDO    PORT_7
-#define PUERTO_SIGUELINEAS    PORT_8
+#define PUERTO_SIGUELINEAS    PORT_5
 #define PUERTO_COLOR          PORT_6
 #define DIRECCION_GIROSCOPIO  0x68   // Me 3-Axis Accelerometer and Gyro
 
@@ -118,5 +118,9 @@ static const float CARRILES_CM[N_CARRILES] = {0.0f, -6.0f, 6.0f};  // desfase la
 #define PERIODO_TARJETA_S     100     // releer la tarjeta de estado como mínimo así
 #define DRENAJE_RIVAL_DEFECTO 4.0f    // puntos de estabilidad/min que quita el rival
 
-// Velocidad de los puertos serie (USB = Serial, módulo BT = Serial2/Serial3)
+// Velocidad de los puertos serie (USB = Serial, módulo BT = Serial3)
 #define BAUDIOS               115200
+// El PORT_5 de la MegaPi usa los pines 16/17 = Serial2. Si hay un sensor en el
+// PORT_5, Serial2 debe quedar desactivado (0). Si el Bluetooth no responde, mover
+// el sensor al PORT_8 y poner 1.
+#define USAR_SERIAL2          0
