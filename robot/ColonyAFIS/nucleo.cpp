@@ -2,6 +2,7 @@
 #include "config.h"
 #include "hardware.h"
 #include "mundo.h"
+#include "control.h"
 
 EstadoRobot R;
 volatile bool g_abortar = false;
@@ -102,7 +103,7 @@ static uint32_t ultimoRx = 0;
 void marcarEnlace() { ultimoRx = millis(); }
 
 void paradaEmergencia(const __FlashStringHelper* motivo) {
-  hwParar();
+  orugasParar();
   hwPinzaPwm(0);
   hwBrazoPwm(0);
   g_abortar = true;
@@ -117,7 +118,7 @@ void paradaEmergencia(const __FlashStringHelper* motivo) {
 }
 
 void finEjecucion(const __FlashStringHelper* motivo) {
-  hwParar();
+  orugasParar();
   hwPinzaPwm(0);
   hwBrazoPwm(0);
   g_abortar = true;
@@ -221,10 +222,12 @@ void tick() {
   comandosLeer();
   hwActualizar();
   odometria();
+  controlOrugas();
+  vigilarCubo();
   seguridad();
   telemetriaEnviar();
   sensoresEnviar();
-  if (R.modo != M_MARCHA && R.escenario != E_PRUEBA) hwParar();
+  if (R.modo != M_MARCHA && R.escenario != E_PRUEBA) orugasParar();
 }
 
 // ---------------------------------------------------------------------------
@@ -241,68 +244,93 @@ Res esperar(uint32_t ms) {
   return RES_OK;
 }
 
+// Frenado activo hasta parar (o 400 ms)
+static void frenar() {
+  orugasVel(0, 0);
+  const uint32_t t0 = millis();
+  while (millis() - t0 < 400) {
+    tick();
+    if (g_abortar) break;
+    if (fabs(velIzq()) < 1.0f && fabs(velDer()) < 1.0f) break;
+  }
+  orugasParar();
+}
+
+// Giro sobre sí mismo con perfil de velocidad angular: acelera, va a velocidad
+// constante y frena de forma progresiva (raíz cuadrada del ángulo restante), con
+// el giroscopio como referencia. Llegada válida = dentro de la tolerancia Y casi
+// parado durante 3 ciclos.
 Res girarA(float rumbo) {
-  uint32_t t0 = millis();
+  uint32_t t0 = millis(), tPrev = millis();
   uint8_t estables = 0;
+  float wRef = 0;
   while (true) {
     tick();
-    if (g_abortar) { hwParar(); return RES_ABORTADO; }
-    if (enPausa()) { hwParar(); t0 = millis(); continue; }
-    float e = difAngulo(rumbo, R.pose.h);
-    if (fabs(e) < TOLERANCIA_GIRO) {
-      hwParar();
-      if (++estables >= 4) return RES_OK;
+    if (g_abortar) { orugasParar(); return RES_ABORTADO; }
+    const uint32_t ahora = millis();
+    const float dt = max(0.001f, (ahora - tPrev) / 1000.0f);
+    tPrev = ahora;
+    if (enPausa()) { orugasParar(); wRef = 0; t0 = ahora; continue; }
+    const float e = difAngulo(rumbo, R.pose.h);
+    if (fabs(e) < TOLERANCIA_GIRO && fabs(velGiro()) < 15) {
+      orugasVel(0, 0);
+      wRef = 0;
+      if (++estables >= 3) { orugasParar(); return RES_OK; }
       continue;
     }
     estables = 0;
-    if (millis() - t0 > 6000) { hwParar(); aviso(F("giro_timeout")); return RES_OBSTACULO; }
-    int pwm = constrain((int)(KP_GIRO * fabs(e)), PWM_GIRO_MIN, PWM_GIRO_MAX);
-    if (e > 0) hwMotores(-pwm, pwm);   // giro a la izquierda (antihorario)
-    else hwMotores(pwm, -pwm);
+    if (ahora - t0 > 6000) { orugasParar(); aviso(F("giro_timeout")); return RES_OBSTACULO; }
+    // velocidad angular deseada: frenado progresivo, mínimo para no quedarse corto
+    float wObj = min(GIRO_VEL_MAX, sqrt(2 * GIRO_ACEL * 0.8f * max(fabs(e) - 0.5f * TOLERANCIA_GIRO, 0.0f)));
+    wObj = max(wObj, 18.0f) * (e > 0 ? 1 : -1);
+    const float paso = GIRO_ACEL * dt;
+    wRef += constrain(wObj - wRef, -2 * paso, paso);   // aceleración limitada, frenado más fuerte
+    const float v = wRef * DEG_TO_RAD * ANCHO_VIA_CM / 2;
+    orugasVel(-v, v);   // giro a la izquierda (antihorario) si e > 0
   }
 }
 
-Res avanzar(float cm, int pwmMax, uint8_t flags, bool (*cond)()) {
+// Avance en línea recta con perfil trapezoidal de velocidad (aceleración y
+// frenado limitados) y mantenimiento del rumbo con el giroscopio.
+Res avanzar(float cm, float vMax, uint8_t flags, bool (*cond)()) {
   const float rumbo = R.pose.h;
   const float sentido = cm >= 0 ? 1.0f : -1.0f;
   const float objetivo = fabs(cm);
-  float recorrido = 0;
+  float recorrido = 0, v = 0;
   float xPrev = R.pose.x, yPrev = R.pose.y;
-  int pwm = 0;
-  uint32_t tBloqueo = 0;
+  uint32_t tBloqueo = 0, tPrev = millis();
   uint32_t tLimite = millis() + (uint32_t)(objetivo * 400) + 4000;   // > 2.5 cm/s
   while (true) {
     tick();
-    if (g_abortar) { hwParar(); return RES_ABORTADO; }
+    if (g_abortar) { orugasParar(); return RES_ABORTADO; }
+    const uint32_t ahora = millis();
+    const float dt = max(0.001f, (ahora - tPrev) / 1000.0f);
+    tPrev = ahora;
     recorrido += hypot(R.pose.x - xPrev, R.pose.y - yPrev);
     xPrev = R.pose.x;
     yPrev = R.pose.y;
-    if (enPausa()) { hwParar(); pwm = 0; tLimite = millis() + (uint32_t)((objetivo - recorrido) * 400) + 4000; continue; }
+    if (enPausa()) { orugasVel(0, 0); v = 0; tLimite = ahora + (uint32_t)((objetivo - recorrido) * 400) + 4000; continue; }
     const float resto = objetivo - recorrido;
-    if (resto <= 0.3f) { hwParar(); return RES_OK; }
-    if (cond && cond()) { hwParar(); return RES_CONDICION; }
-    if (sentido > 0 && !(flags & F_SALIDA) && msEnYacimiento() > YAC_LIMITE_AVANCE_MS) {
-      hwParar();
-      return RES_TIEMPO_YAC;
-    }
+    if (resto <= 0.3f) { frenar(); return RES_OK; }
+    if (cond && cond()) { frenar(); return RES_CONDICION; }
+    if (sentido > 0 && !(flags & F_SALIDA) && msEnYacimiento() > YAC_LIMITE_AVANCE_MS) { frenar(); return RES_TIEMPO_YAC; }
     if (sentido > 0 && !(flags & F_IGNORAR_US) && distanciaObstaculo() < OBSTACULO_CM) {
-      hwParar();
-      pwm = 0;
-      if (!tBloqueo) { tBloqueo = millis(); evento(F("OBSTACULO")); finLinea(); }
-      if (millis() - tBloqueo > OBSTACULO_ESPERA_MS) return RES_OBSTACULO;
-      tLimite = millis() + (uint32_t)(resto * 400) + 4000;
+      orugasVel(0, 0);
+      v = 0;
+      if (!tBloqueo) { tBloqueo = ahora; evento(F("OBSTACULO")); finLinea(); }
+      if (ahora - tBloqueo > OBSTACULO_ESPERA_MS) { orugasParar(); return RES_OBSTACULO; }
+      tLimite = ahora + (uint32_t)(resto * 400) + 4000;
       continue;
     }
     tBloqueo = 0;
-    if (millis() > tLimite) { hwParar(); aviso(F("avance_timeout")); return RES_OBSTACULO; }
-    // rampa de aceleración y frenado progresivo
-    int maxAhora = resto < 8 ? max(PWM_LENTO * 3 / 4, (int)(pwmMax * resto / 8)) : pwmMax;
-    if (pwm < maxAhora) pwm = min(pwm + RAMPA_PWM_POR_CICLO, maxAhora);
-    else pwm = maxAhora;
-    float corr = KP_RUMBO * difAngulo(rumbo, R.pose.h);
-    corr = constrain(corr, -60, 60);
-    int v = (int)(sentido * pwm);
-    hwMotores(v - (int)corr, v + (int)corr);
+    if (ahora > tLimite) { orugasParar(); aviso(F("avance_timeout")); return RES_OBSTACULO; }
+    // perfil: v ≤ vMax, v ≤ √(2·a·resto) para frenar a tiempo, aceleración limitada
+    const float vObj = max(2.5f, min(vMax, sqrt(2 * ACELERACION * 0.8f * resto)));
+    v += constrain(vObj - v, -3 * ACELERACION * dt, ACELERACION * dt);
+    // rumbo: velocidad angular de corrección (°/s) convertida en diferencia de orugas
+    const float wCorr = constrain(KP_RUMBO * difAngulo(rumbo, R.pose.h), -60.0f, 60.0f);
+    const float dv = wCorr * DEG_TO_RAD * ANCHO_VIA_CM / 2;
+    orugasVel(sentido * v - dv, sentido * v + dv);
   }
 }
 
@@ -313,7 +341,7 @@ Res irA(float x, float y, uint8_t flags) {
     if (d < 1.0f) return RES_OK;
     Res r = girarA(atan2(dy, dx) * RAD_TO_DEG);
     if (r != RES_OK) return r;
-    r = avanzar(min(d, 50.0f), PWM_CRUCERO, flags);
+    r = avanzar(min(d, 50.0f), VEL_CRUCERO, flags);
     if (r != RES_OK) return r;
   }
   return RES_OK;
@@ -329,7 +357,7 @@ Res alPasillo() {
   if (fabs(s) > 0.5f) {
     // se deshace el camino en línea recta (adelante o atrás según el rumbo)
     const float d = dy / s;
-    return avanzar(d, PWM_CRUCERO, d < 0 ? (F_SALIDA | F_IGNORAR_US) : 0);
+    return avanzar(d, VEL_CRUCERO, d < 0 ? (F_SALIDA | F_IGNORAR_US) : 0);
   }
   return irA(R.pose.x, Y_PASILLO);
 }
@@ -341,7 +369,7 @@ Res porPasilloA(float x) {
   if (fabs(dx) <= 1.5f) return RES_OK;
   r = girarA(dx > 0 ? 0 : 180);
   if (r != RES_OK) return r;
-  return avanzar(fabs(dx), PWM_CRUCERO);
+  return avanzar(fabs(dx), VEL_CRUCERO);
 }
 
 // Radio barrido por las partes al suelo durante un giro sobre sí mismo
@@ -424,79 +452,137 @@ Res acercarA(float px, float py, float adelante, int8_t zonaDestino, float& tx, 
   if (r != RES_OK) return r;
   const float d = hypot(px - R.pose.x, py - R.pose.y) - adelante;
   if (d <= 0.3f) return RES_OK;
-  return avanzar(d, PWM_LENTO + 25, F_IGNORAR_US);
+  return avanzar(d, VEL_LENTA * 1.4f, F_IGNORAR_US);
 }
 
 Res volverA(float tx, float ty) {
-  return avanzar(-hypot(tx - R.pose.x, ty - R.pose.y), PWM_CRUCERO, F_SALIDA | F_IGNORAR_US);
+  return avanzar(-hypot(tx - R.pose.x, ty - R.pose.y), VEL_CRUCERO, F_SALIDA | F_IGNORAR_US);
 }
 
 // ---------------------------------------------------------------------------
 // Pinza
 // ---------------------------------------------------------------------------
-static Res moverPinza(bool cerrar) {
-#if PINZA_POR_TIEMPO
+// Movimiento de un actuador (pinza o brazo) hacia una posición del codificador.
+// PWM proporcional a la distancia (zona lenta al final), mínimo para vencer el
+// rozamiento. Bloqueo = el codificador casi no se mueve durante 150 ms.
+struct ResAct { bool bloqueado; long pos; };
+static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutMs, ResAct& out) {
   const uint32_t t0 = millis();
-  while (millis() - t0 < PINZA_MS) {
+  uint32_t tVel = t0, tLento = 0;
+  long pVel = hwPulsos(m);
+  float vel = 1000;
+  out.bloqueado = false;
+  while (true) {
     tick();
-    if (g_abortar) { hwPinzaPwm(0); return RES_ABORTADO; }
-    hwPinzaPwm(cerrar ? PINZA_PWM : -PINZA_PWM);
+    if (g_abortar && R.escenario != E_PRUEBA) { hwMotorPwm(m, 0); out.pos = hwPulsos(m); return RES_ABORTADO; }
+    if (g_abortar) { hwMotorPwm(m, 0); out.pos = hwPulsos(m); return RES_ABORTADO; }
+    const uint32_t ahora = millis();
+    const long p = hwPulsos(m);
+    const long e = objetivo - p;
+    if (labs(e) <= 12) break;
+    if (ahora - tVel >= 40) {
+      vel = (p - pVel) * 1000.0f / (ahora - tVel);
+      pVel = p;
+      tVel = ahora;
+    }
+    if (ahora - t0 > 250 && fabs(vel) < 80) {
+      if (!tLento) tLento = ahora;
+      else if (ahora - tLento > 150) { out.bloqueado = true; break; }
+    } else {
+      tLento = 0;
+    }
+    if (ahora - t0 > timeoutMs) { out.bloqueado = true; break; }
+    const int pwm = constrain((int)(0.6f * labs(e)), 80, pwmMax);
+    hwMotorPwm(m, e > 0 ? pwm : -pwm);
   }
-#else
-  const long objetivo = cerrar ? PINZA_PULSOS_CIERRE : 0;
-  const uint32_t t0 = millis();
-  uint32_t tMov = millis();
-  long prev = hwPulsosPinza();
-  while (millis() - t0 < PINZA_TIMEOUT_MS) {
-    tick();
-    if (g_abortar) { hwPinzaPwm(0); return RES_ABORTADO; }
-    long p = hwPulsosPinza();
-    long e = objetivo - p;
-    if (labs(e) < 25) break;
-    if (labs(p - prev) > 3) { prev = p; tMov = millis(); }
-    if (millis() - tMov > 250 && millis() - t0 > 300) break;   // bloqueada (cubo agarrado)
-    hwPinzaPwm(e > 0 ? PINZA_PWM : -PINZA_PWM);
-  }
-#endif
-  hwPinzaPwm(cerrar ? PINZA_PWM_SOSTENER : 0);
-  R.pinzaCerrada = cerrar;
+  hwMotorPwm(m, 0);
+  out.pos = hwPulsos(m);
   return RES_OK;
 }
 
-bool pinzaTieneCubo() {
+static void eventoPinza() {
+  evento(F("PINZA"));
+  OUT.print(F(" estado="));
+  OUT.print(estadoPinza == PZ_ABIERTA ? F("ABIERTA") : estadoPinza == PZ_CERRADA ? F("CERRADA") :
+            estadoPinza == PZ_CUBO ? F("CUBO") : F("DESCONOCIDA"));
+  OUT.print(F(" pos="));
+  OUT.print(hwPulsosPinza());
+  finLinea();
+}
+
+Res pinzaAbrir() {
+  estadoPinza = PZ_MOVIENDO;
+  ResAct a;
+  Res r;
+  if (PINZA_TOPE) {
+    // hasta el tope mecánico de apertura, y ese punto pasa a ser el 0
+    r = moverActuador(MOT_PINZA, -(long)PINZA_PULSOS_CIERRE - 400, PINZA_PWM * 3 / 4, 2000, a);
+    if (r != RES_OK) { estadoPinza = PZ_DESCONOCIDA; return r; }
+    hwCero(MOT_PINZA);
+  } else {
+    r = moverActuador(MOT_PINZA, 0, PINZA_PWM, 1500, a);
+    if (r != RES_OK) { estadoPinza = PZ_DESCONOCIDA; return r; }
+  }
+  estadoPinza = PZ_ABIERTA;
+  R.pinzaCerrada = 0;
+  return RES_OK;
+}
+
+Res pinzaCerrar() {
+  estadoPinza = PZ_MOVIENDO;
+  ResAct a;
+  Res r = moverActuador(MOT_PINZA, PINZA_PULSOS_CIERRE, PINZA_PWM, 1500, a);
+  if (r != RES_OK) { estadoPinza = PZ_DESCONOCIDA; return r; }
   const long umbral = (PINZA_PULSOS_CIERRE + PINZA_PULSOS_CUBO) / 2;
-  const long p = hwPulsosPinza();
-  return p > PINZA_PULSOS_CUBO / 3 && p < umbral;
-}
-
-Res pinzaAbrir() { return moverPinza(false); }
-Res pinzaCerrar() { return moverPinza(true); }
-
-// ---------------------------------------------------------------------------
-// Brazo (posición por codificador; 0 = arriba al encender)
-// ---------------------------------------------------------------------------
-static Res moverBrazo(bool bajar) {
-  if (USAR_BRAZO) {
-  const long objetivo = bajar ? BRAZO_PULSOS_BAJAR : 0;
-  const uint32_t t0 = millis();
-  uint32_t tMov = millis();
-  long prev = hwPulsosBrazo();
-  while (millis() - t0 < BRAZO_TIMEOUT_MS) {
-    tick();
-    if (g_abortar) { hwBrazoPwm(0); return RES_ABORTADO; }
-    long p = hwPulsosBrazo();
-    long e = objetivo - p;
-    if (labs(e) < 20) break;
-    if (labs(p - prev) > 3) { prev = p; tMov = millis(); }
-    if (millis() - tMov > 300 && millis() - t0 > 400) break;   // tope mecánico
-    int pwm = labs(e) < 80 ? BRAZO_PWM / 2 : BRAZO_PWM;        // frena al llegar
-    hwBrazoPwm(e > 0 ? pwm : -pwm);
+  if (a.bloqueado && a.pos > PINZA_PULSOS_CUBO / 3 && a.pos < umbral) {
+    estadoPinza = PZ_CUBO;
+    hwPinzaPwm(PINZA_PWM_SOSTENER);   // sigue apretando: si el cubo cae, se nota
+  } else {
+    estadoPinza = PZ_CERRADA;
   }
-  hwBrazoPwm(bajar ? 0 : -BRAZO_PWM_SOSTENER);
-  }
-  R.brazoBajado = bajar;
+  R.pinzaCerrada = 1;
+  eventoPinza();
   return RES_OK;
 }
 
-Res brazoSubir() { return moverBrazo(false); }
-Res brazoBajar() { return moverBrazo(true); }
+bool pinzaTieneCubo() { return estadoPinza == PZ_CUBO; }
+
+Res brazoSubir() {
+  if (!USAR_BRAZO) { R.brazoBajado = 0; return RES_OK; }
+  estadoBrazo = BR_MOVIENDO;
+  ResAct a;
+  Res r;
+  if (BRAZO_TOPE) {
+    r = moverActuador(MOT_BRAZO, -(long)BRAZO_PULSOS_BAJAR - 400, BRAZO_PWM, 2500, a);
+    if (r != RES_OK) { estadoBrazo = BR_DESCONOCIDO; return r; }
+    hwCero(MOT_BRAZO);
+  } else {
+    r = moverActuador(MOT_BRAZO, 0, BRAZO_PWM, 2000, a);
+    if (r != RES_OK) { estadoBrazo = BR_DESCONOCIDO; return r; }
+  }
+  hwBrazoPwm(-BRAZO_PWM_SOSTENER);
+  estadoBrazo = BR_ARRIBA;
+  R.brazoBajado = 0;
+  return RES_OK;
+}
+
+Res brazoBajar() {
+  if (!USAR_BRAZO) { R.brazoBajado = 1; return RES_OK; }
+  estadoBrazo = BR_MOVIENDO;
+  ResAct a;
+  Res r = moverActuador(MOT_BRAZO, BRAZO_PULSOS_BAJAR, BRAZO_PWM_BAJAR, 2000, a);
+  if (r != RES_OK) { estadoBrazo = BR_DESCONOCIDO; return r; }
+  estadoBrazo = BR_ABAJO;   // bloqueado antes = la pinza toca el suelo: también vale
+  R.brazoBajado = 1;
+  return RES_OK;
+}
+
+Res referenciarActuadores() {
+  Res r = brazoSubir();
+  if (r == RES_OK) r = pinzaAbrir();
+  evento(F("REFERENCIA"));
+  OUT.print(F(" brazo=")); OUT.print(estadoBrazo);
+  OUT.print(F(" pinza=")); OUT.print(estadoPinza);
+  finLinea();
+  return r;
+}

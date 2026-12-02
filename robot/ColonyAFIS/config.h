@@ -66,15 +66,22 @@
 // ----------------------------------------------------------------------------
 // Movimiento
 // ----------------------------------------------------------------------------
-#define DEF_PWM_CRUCERO       170  // (EEPROM)
-#define DEF_PWM_LENTO         95  // (EEPROM)
-#define DEF_PWM_BUSQUEDA      120  // (EEPROM)
-#define PWM_GIRO_MAX          150
-#define PWM_GIRO_MIN          70
-#define KP_RUMBO              4.0f    // corrección de rumbo en línea recta (PWM/°)
-#define KP_GIRO               3.0f
-#define TOLERANCIA_GIRO       2.0f    // grados
-#define RAMPA_PWM_POR_CICLO   12      // aceleración suave (evita deslizar)
+// Velocidades (cm/s): las orugas están reguladas en velocidad con los codificadores
+#define DEF_VEL_CRUCERO       18.0f  // (EEPROM)
+#define DEF_VEL_LENTA         9.0f   // (EEPROM)
+#define DEF_VEL_BUSQUEDA      11.0f  // (EEPROM)
+#define DEF_ACELERACION       45.0f  // cm/s² (EEPROM)
+// Modelo de cada motor: PWM = ff × velocidad + arranque (lo mide «AUTO MOTORES»)
+#define DEF_FF_IZQ            8.0f   // PWM por cm/s (EEPROM)
+#define DEF_FF_DER            8.0f   // (EEPROM)
+#define DEF_ARRANQUE_IZQ      45     // PWM mínimo para que la oruga se mueva (EEPROM)
+#define DEF_ARRANQUE_DER      45     // (EEPROM)
+#define DEF_KP_VEL            4.0f   // regulador de velocidad: PWM por cm/s de error (EEPROM)
+#define DEF_KI_VEL            30.0f  // (EEPROM)
+#define DEF_KP_RUMBO          3.0f   // corrección de rumbo en recta: °/s por ° de error (EEPROM)
+#define DEF_GIRO_VEL_MAX      140.0f // °/s (EEPROM)
+#define DEF_GIRO_ACEL         350.0f // °/s² (EEPROM)
+#define TOLERANCIA_GIRO       1.5f    // grados
 #define DEF_Y_PASILLO         29.0f   // carril de circulación (centro del robot) entre zonas y yacimientos (EEPROM)
 // Los cubos se depositan en la parte baja de la zona para que ningún giro en el
 // pasillo los toque. Tres huecos por zona (desfase en x).
@@ -85,8 +92,9 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 // Pinza
 // ----------------------------------------------------------------------------
 #define PINZA_POR_TIEMPO      0       // 1 = sin codificador: se mueve durante PINZA_MS
-#define PINZA_PWM             180
-#define DEF_PINZA_PWM_SOSTENER 45      // pequeño par para no soltar el cubo (EEPROM)
+#define DEF_PINZA_PWM         200     // (EEPROM)
+#define DEF_PINZA_PWM_SOSTENER 70      // par para no soltar el cubo (EEPROM)
+#define DEF_PINZA_TOPE        1       // 1 = al abrir, la pinza va hasta su tope mecánico y se pone a 0 (EEPROM)
 #define DEF_PINZA_PULSOS_CIERRE 900     // recorrido abierta -> cerrada en vacío (pulsos) (EEPROM)
 #define DEF_PINZA_PULSOS_CUBO  560     // posición en la que un cubo bloquea la pinza (EEPROM)
 #define DEF_PINZA_MEDIO_ANCHO  4.0f    // mitad de la anchura útil entre las mandíbulas abiertas, cm (EEPROM)
@@ -99,7 +107,9 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 // Se baja para coger, depositar y leer la tarjeta; se sube para transportar.
 // ----------------------------------------------------------------------------
 #define DEF_USAR_BRAZO        1  // (EEPROM)
-#define BRAZO_PWM             160
+#define DEF_BRAZO_PWM         200     // subida (EEPROM)
+#define DEF_BRAZO_PWM_BAJAR   140     // bajada, más suave (EEPROM)
+#define DEF_BRAZO_TOPE        1       // 1 = al subir, el brazo va hasta su tope mecánico y se pone a 0 (EEPROM)
 #define DEF_BRAZO_PWM_SOSTENER 0       // >0 si el brazo cae solo por su peso (EEPROM)
 #define DEF_BRAZO_PULSOS_BAJAR 600     // recorrido arriba -> abajo (pulsos) (EEPROM)
 #define BRAZO_TIMEOUT_MS      2000

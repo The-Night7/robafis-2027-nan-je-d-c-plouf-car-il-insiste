@@ -4,7 +4,7 @@
 
 Parametros CFG;
 
-static const uint16_t MAGIA_PARAM = 0x5A04;   // cambiar si cambia la estructura
+static const uint16_t MAGIA_PARAM = 0x5A05;   // cambiar si cambia la estructura
 static const int DIR_PARAM = 256;
 
 const DescParam PARAMS[] = {
@@ -32,9 +32,24 @@ const DescParam PARAMS[] = {
   {"poseX", 'f', &CFG.poseX},
   {"poseY", 'f', &CFG.poseY},
   {"yPasillo", 'f', &CFG.yPasillo},
-  {"pwmCrucero", 'h', &CFG.pwmCrucero},
-  {"pwmLento", 'h', &CFG.pwmLento},
-  {"pwmBusqueda", 'h', &CFG.pwmBusqueda},
+  {"velCrucero", 'f', &CFG.velCrucero},
+  {"velLenta", 'f', &CFG.velLenta},
+  {"velBusqueda", 'f', &CFG.velBusqueda},
+  {"aceleracion", 'f', &CFG.aceleracion},
+  {"ffIzq", 'f', &CFG.ffIzq},
+  {"ffDer", 'f', &CFG.ffDer},
+  {"arranqueIzq", 'h', &CFG.arranqueIzq},
+  {"arranqueDer", 'h', &CFG.arranqueDer},
+  {"kpVel", 'f', &CFG.kpVel},
+  {"kiVel", 'f', &CFG.kiVel},
+  {"kpRumbo", 'f', &CFG.kpRumbo},
+  {"giroVelMax", 'f', &CFG.giroVelMax},
+  {"giroAcel", 'f', &CFG.giroAcel},
+  {"pinzaPwm", 'h', &CFG.pinzaPwm},
+  {"pinzaTope", 'b', &CFG.pinzaTope},
+  {"brazoPwm", 'h', &CFG.brazoPwm},
+  {"brazoPwmBajar", 'h', &CFG.brazoPwmBajar},
+  {"brazoTope", 'b', &CFG.brazoTope},
   {"pinzaPulsos", 'h', &CFG.pinzaPulsos},
   {"pinzaSostener", 'h', &CFG.pinzaSostener},
   {"pinzaCubo", 'h', &CFG.pinzaCubo},
@@ -72,9 +87,24 @@ void parametrosDefecto() {
   CFG.poseX = DEF_POSE_INICIAL_X;
   CFG.poseY = DEF_POSE_INICIAL_Y;
   CFG.yPasillo = DEF_Y_PASILLO;
-  CFG.pwmCrucero = DEF_PWM_CRUCERO;
-  CFG.pwmLento = DEF_PWM_LENTO;
-  CFG.pwmBusqueda = DEF_PWM_BUSQUEDA;
+  CFG.velCrucero = DEF_VEL_CRUCERO;
+  CFG.velLenta = DEF_VEL_LENTA;
+  CFG.velBusqueda = DEF_VEL_BUSQUEDA;
+  CFG.aceleracion = DEF_ACELERACION;
+  CFG.ffIzq = DEF_FF_IZQ;
+  CFG.ffDer = DEF_FF_DER;
+  CFG.arranqueIzq = DEF_ARRANQUE_IZQ;
+  CFG.arranqueDer = DEF_ARRANQUE_DER;
+  CFG.kpVel = DEF_KP_VEL;
+  CFG.kiVel = DEF_KI_VEL;
+  CFG.kpRumbo = DEF_KP_RUMBO;
+  CFG.giroVelMax = DEF_GIRO_VEL_MAX;
+  CFG.giroAcel = DEF_GIRO_ACEL;
+  CFG.pinzaPwm = DEF_PINZA_PWM;
+  CFG.pinzaTope = DEF_PINZA_TOPE;
+  CFG.brazoPwm = DEF_BRAZO_PWM;
+  CFG.brazoPwmBajar = DEF_BRAZO_PWM_BAJAR;
+  CFG.brazoTope = DEF_BRAZO_TOPE;
   CFG.pinzaPulsos = DEF_PINZA_PULSOS_CIERRE;
   CFG.pinzaSostener = DEF_PINZA_PWM_SOSTENER;
   CFG.pinzaCubo = DEF_PINZA_PULSOS_CUBO;

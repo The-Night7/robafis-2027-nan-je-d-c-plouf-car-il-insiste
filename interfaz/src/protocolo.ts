@@ -82,7 +82,10 @@ export interface Telemetria {
   us: number;
   lin: number;
   ty: number;         // s dentro del yacimiento
-  pz: boolean;        // pinza cerrada
+  pz: string;         // pinza: A abierta, C cerrada vacía, K con cubo, M moviéndose, ? desconocida
+  pp: number;         // posición de la pinza (pulsos, 0 = abierta)
+  br: string;         // brazo: U arriba, D abajo, M moviéndose, ? desconocido
+  bp: number;         // posición del brazo (pulsos, 0 = arriba)
 }
 
 export interface Evento {
@@ -127,7 +130,10 @@ export function analizarLinea(linea: string): Mensaje {
       us: num(k.us, 999),
       lin: num(k.lin),
       ty: num(k.ty),
-      pz: k.pz === "1",
+      pz: k.pz ?? "?",
+      pp: num(k.pp),
+      br: k.br ?? "?",
+      bp: num(k.bp),
     };
     return { clase: "TEL", tel };
   }
@@ -171,6 +177,13 @@ export function describirEvento(ev: Evento): string {
     case "ESTADO": return `Estado: ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ")}`;
     case "RECHAZADO": return `Orden rechazada (${c.txt})`;
     case "PARAM_OK": return "Parámetros guardados en el robot";
+    case "PINZA": return c.estado === "CUBO" ? `✔ Cubo detectado en la pinza (posición ${c.pos})`
+      : c.estado === "CERRADA" ? `Pinza cerrada sin cubo (posición ${c.pos})` : `Pinza: ${c.estado}`;
+    case "CUBO_PERDIDO": return "⚠ Cubo perdido durante el transporte";
+    case "REFERENCIA": return `Pinza y brazo referenciados contra sus topes (pinza ${c.pinza === "A" ? "abierta" : c.pinza}, brazo ${c.brazo === "U" ? "arriba" : c.brazo})`;
+    case "MOTORES_AUTO": return c.ok === "1"
+      ? `Motores calibrados: izq. arranque ${c.arranqueIzq} / máx. ${c.vmaxIzq} cm/s, der. arranque ${c.arranqueDer} / máx. ${c.vmaxDer} cm/s`
+      : "⚠ Calibración de motores fallida: ¿el robot se ha movido? (revisa sentidos y codificadores)";
     case "PARAM_ERR": return `Parámetro rechazado (${c.nombre ?? c.txt ?? ""})`;
     case "MOVIDO": return `Motor ${c.motor}: ${c.pulsos} pulsos (posición ${c.posicion})`;
     case "GIRO_AUTO": return c.giroscopio === "0" ? "Giroscopio no detectado"

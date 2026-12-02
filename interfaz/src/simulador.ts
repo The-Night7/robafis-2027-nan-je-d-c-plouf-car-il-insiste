@@ -137,7 +137,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
     const t = Math.floor(ahoraS());
     const r = modo === "REPOSO" ? dur : Math.max(0, Math.floor(dur - ahoraS()));
     const pts = inf.reduce((s, n, i) => s + n * [[5, 5, 5, 5, 5], [3, 3, 3, 3, 3], [12, 11, 9, 6, 3], [1, 1, 2, 3, 4]][i][["ESTABLE", "ALERTA", "CRISIS", "CRITICO", "COLAPSO"].indexOf(estado())], 0);
-    emitir(`TEL t=${t} r=${r} m=${modo} p=0 x=${x.toFixed(1)} y=${y.toFixed(1)} h=${Math.round((h + 360) % 360)} est=${Math.round(est)} te=${tarjetaLeida || escenario === "AUTOTEST" ? estado() : "DESCONOCIDO"} c=${carga} z=${zona} a=${accion} yac=${conocidos} inf=${inf.join(",")} dep=${dep.map((d) => d.join(".")).join("/")} pts=${pts} us=${modo === "MARCHA" ? 60 : 999} lin=0 ty=0 pz=${carga !== "NINGUNO" ? 1 : 0}`);
+    emitir(`TEL t=${t} r=${r} m=${modo} p=0 x=${x.toFixed(1)} y=${y.toFixed(1)} h=${Math.round((h + 360) % 360)} est=${Math.round(est)} te=${tarjetaLeida || escenario === "AUTOTEST" ? estado() : "DESCONOCIDO"} c=${carga} z=${zona} a=${accion} yac=${conocidos} inf=${inf.join(",")} dep=${dep.map((d) => d.join(".")).join("/")} pts=${pts} us=${modo === "MARCHA" ? 60 : 999} lin=0 ty=0 pz=${carga !== "NINGUNO" ? "K" : "A"} pp=${carga !== "NINGUNO" ? 560 : 0} br=U bp=0`);
   }, 400);
 
   const sensores = setInterval(() => {
@@ -228,7 +228,11 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
       case "CERO":
         enc[(resto[0] ?? "").toUpperCase()] = 0;
         return ev("CERO_OK");
+      case "REFERENCIAR":
+        return setTimeout(() => ev("REFERENCIA brazo=U pinza=A"), 800);
       case "AUTO":
+        if ((resto[0] ?? "").toUpperCase() === "MOTORES")
+          return setTimeout(() => ev("MOTORES_AUTO ok=1 ffIzq=7.90 arranqueIzq=47 ffDer=8.70 arranqueDer=49 vmaxIzq=26.3 vmaxDer=23.7"), 1800);
         return setTimeout(() => ev(`GIRO_AUTO giroscopio=1 delta=31.5 signo=${param.signoGiro} cambiado=0 fiable=1`), 900);
       default:
         return ev("ERROR txt=orden_desconocida");

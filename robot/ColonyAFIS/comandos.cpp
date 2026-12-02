@@ -15,6 +15,8 @@
 //    MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms>   movimiento manual de un motor
 //    CERO PINZA|BRAZO             la posición actual pasa a ser 0 (abierta / arriba)
 //    AUTO GIRO                    giro corto para detectar el signo del giroscopio
+//    AUTO MOTORES                 mide el modelo de cada oruga (el robot avanza ~30 cm)
+//    REFERENCIAR                  brazo arriba y pinza abierta contra sus topes (posición 0)
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
 //    PARADA                  parada de emergencia
 //    REANUDAR [COLONIA]      reanudación (COLONIA = el mantenedor lo ha recolocado
@@ -28,6 +30,7 @@
 #include "hardware.h"
 #include "color.h"
 #include "mundo.h"
+#include "control.h"
 
 Pendiente P;
 
@@ -75,8 +78,10 @@ static void ordenConf(char* args) {
     }
   }
   // El robot está inmóvil en su colonia: buen momento para calibrar el giroscopio
+  // (las referencias de la pinza y del brazo se toman en el bucle principal)
   hwGiroCalibrar();
   reiniciarSesgoGiro();
+  P.prueba = 9;
   evento(F("CONF_OK"));
   imprimirConf();
   OUT.print(F(" giro="));
@@ -257,7 +262,7 @@ static void procesar(char* linea) {
     return;
   }
   if (!strcmp(orden, "FIN")) {
-    hwParar();
+    orugasParar();
     hwPinzaPwm(0);
     hwBrazoPwm(0);
     g_abortar = true;
@@ -303,7 +308,8 @@ static void procesar(char* linea) {
     P.ms = constrain(sms ? atoi(sms) : 300, 20, 3000);
     P.prueba = 6;
   }
-  else if (!strcmp(orden, "AUTO")) P.prueba = 7;
+  else if (!strcmp(orden, "AUTO")) P.prueba = !strncasecmp(resto, "MOTORES", 7) ? 8 : 7;
+  else if (!strcmp(orden, "REFERENCIAR")) P.prueba = 9;
   else if (!strcmp(orden, "COLOR")) ordenColor();
   else if (!strcmp(orden, "REFS")) ordenRefs();
   else if (!strcmp(orden, "CAL")) ordenCal(resto);

@@ -43,7 +43,11 @@ static uint32_t T = 0;            // ms simulados
 static double X, Y, H;            // pose real (H en grados)
 static int pwmR[5];               // PWM bruto por ranura 1..4
 static double pulsosR[5];         // pulsos brutos por ranura
-static double posPinza = 0, posBrazo = 0;   // en pulsos brutos
+static double posPinza = 0, posBrazo = 0;   // posición FÍSICA (0 = tope abierta / tope arriba)
+static double offPinza = 0, offBrazo = 0;   // el codificador cuenta desde el encendido
+static double vRealI = 0, vRealD = 0;        // velocidad real de cada oruga (inercia)
+static const double FACTOR_DER = 0.90;      // el motor derecho es un 10 % más débil
+static const int ARRANQUE = 52;             // rozamiento estático: PWM para arrancar parado
 static double giroDeriva = 0;
 static bool giroscopioPresente = getenv("SIM_SIN_GIRO") == nullptr;
 static double estab = 80;
@@ -120,7 +124,8 @@ static void colocarCubo(int i) {
 // ---------------------------------------------------------------------------
 static double velOruga(int pwm) {
   if (abs(pwm) < ZONA_MUERTA) return 0;
-  return (pwm > 0 ? 1 : -1) * (abs(pwm) - ZONA_MUERTA) / double(255 - ZONA_MUERTA) * VMAX;
+  const double pilas = 1.0 - 0.12 * min(T / 360000.0, 1.0);   // las pilas se descargan
+  return (pwm > 0 ? 1 : -1) * (abs(pwm) - ZONA_MUERTA) / double(255 - ZONA_MUERTA) * VMAX * pilas;
 }
 
 static int yacPrevio = -1;
@@ -129,7 +134,15 @@ static uint32_t tEntradaYac = 0;
 static void paso() {
   const double dt = 0.001;
   // Orugas: la izquierda avanza con PWM bruto NEGATIVO (montaje en espejo)
-  const double vI = velOruga(-pwmR[R_IZQ]), vD = velOruga(pwmR[R_DER]);
+  // Inercia (constante de tiempo 120 ms) y rozamiento estático al arrancar
+  auto dinamica = [&](double& v, int pwm, double factor) {
+    double obj = velOruga(pwm) * factor;
+    if (fabs(v) < 0.3 && abs(pwm) < ARRANQUE) obj = 0;
+    v += (obj - v) * dt / 0.12;
+  };
+  dinamica(vRealI, -pwmR[R_IZQ], 1.0);
+  dinamica(vRealD, pwmR[R_DER], FACTOR_DER);
+  const double vI = vRealI, vD = vRealD;
   pulsosR[R_IZQ] += -vI * dt / CM_REAL;
   pulsosR[R_DER] += vD * dt / CM_REAL;
   const double v = (vI + vD) / 2 * DESLIZ;
@@ -140,13 +153,14 @@ static void paso() {
   giroDeriva += DERIVA_GIRO * dt;
 
   // Pinza y brazo (topes mecánicos)
-  posBrazo = constrain(posBrazo + pwmR[R_BRAZO] / 255.0 * 900 * dt, 0.0, 700.0);
-  pulsosR[R_BRAZO] = posBrazo;
+  auto actuador = [](int pwm, double vmax) { return abs(pwm) < 50 ? 0.0 : (pwm > 0 ? 1 : -1) * (abs(pwm) - 50) / 205.0 * vmax; };
+  posBrazo = constrain(posBrazo + actuador(pwmR[R_BRAZO], 1100) * dt, 0.0, 700.0);
+  pulsosR[R_BRAZO] = posBrazo - offBrazo;
   double gx, gy;
   delante(DIST_CUBO_CM, 0, gx, gy);
   Cubo* enPinza = nullptr;
   for (auto& c : cubos) if (c.vivo && c.cogido) enPinza = &c;
-  double nuevaP = constrain(posPinza + pwmR[R_PINZA] / 255.0 * 1800 * dt, 0.0, 1000.0);
+  double nuevaP = constrain(posPinza + actuador(pwmR[R_PINZA], 2000) * dt, 0.0, 1000.0);
   if (!enPinza && brazoAbajo() && nuevaP > 540) {
     for (auto& c : cubos) {
       // ¿cubo entre las mandíbulas? (4 cm a cada lado, 1.5 cm de profundidad)
@@ -185,7 +199,7 @@ static void paso() {
       }
     }
   }
-  pulsosR[R_PINZA] = posPinza;
+  pulsosR[R_PINZA] = posPinza - offPinza;
   if (enPinza) { enPinza->x = gx; enPinza->y = gy; }
 
   // Cubos que salen de su yacimiento: estabilidad y reposición
@@ -266,9 +280,9 @@ void delay(uint32_t ms) { while (ms--) millis(); }
 // Sensores
 // ---------------------------------------------------------------------------
 long simPulsos(int r) { return lround(pulsosR[r]); }
-void simFijarPulsos(int r, long p) {
-  if (r == R_PINZA) posPinza = p;   // poner a cero cambia la referencia
-  if (r == R_BRAZO) posBrazo = p;
+void simFijarPulsos(int r, long p) {   // poner a cero cambia la referencia del codificador
+  if (r == R_PINZA) offPinza = posPinza - p;
+  if (r == R_BRAZO) offBrazo = posBrazo - p;
   pulsosR[r] = p;
 }
 void simPwm(int r, int pwm) { if (r >= 1 && r <= 4) pwmR[r] = pwm; }
@@ -368,7 +382,12 @@ static void reiniciarMundo(double estabInicial, bool autotest) {
   for (int i = 0; i < 4; i++) construidas[i] = 0;
   memset(pwmR, 0, sizeof pwmR);
   memset(pulsosR, 0, sizeof pulsosR);
-  posPinza = posBrazo = 0;
+  // al encender, la pinza y el brazo están en una posición cualquiera
+  posPinza = azar(0, 450);
+  posBrazo = azar(0, 250);
+  offPinza = posPinza;
+  offBrazo = posBrazo;
+  vRealI = vRealD = 0;
   giroDeriva = 0;
   estab = estabInicial;
   colapso = false;
@@ -420,6 +439,49 @@ int main(int argc, char** argv) {
            "prosperidad %d, infracciones %d\n",
            n, construidas[0], construidas[1], construidas[2], construidas[3], estab, nombreEstado(estadoReal()), puntos(), infracciones);
     if (n == 0 || infracciones > 0) fallos++;
+  }
+  if (modo == "control") {
+    printf("\n================ CALIDAD DEL CONTROL ================\n");
+    reiniciarMundo(80, true);
+    X = 65; Y = 55; H = 90;                 // en medio del terreno, sin obstáculos
+    cubos.clear();
+    ejecutar(1500, {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}}, nullptr);
+    ejecutar(T + 4000, {{T + 10, "REFERENCIAR"}}, nullptr);
+    printf("referencia: pinza física %.0f -> codificador %ld (debe ser 0), brazo físico %.0f -> %ld\n",
+           posPinza, simPulsos(R_PINZA), posBrazo, simPulsos(R_BRAZO));
+    double peorGiro = 0, peorPivote = 0;
+    const int angulos[] = {90, -90, 180, 90, -180, 45};
+    for (int a : angulos) {
+      const double x0 = X, y0 = Y, h0 = H;
+      ejecutar(T + 4000, {{T + 10, "PRUEBA GIRAR " + std::to_string(a)}}, nullptr);
+      double err = fmod(H - h0 - a + 540.0, 360.0) - 180;
+      double piv = hypot(X - x0, Y - y0);
+      peorGiro = max(peorGiro, fabs(err)); peorPivote = max(peorPivote, piv);
+      printf("  giro %+4d°: error real %+5.1f°, el centro se desplaza %.1f cm\n", a, err, piv);
+    }
+    double peorDist = 0, peorLat = 0;
+    for (int d : {50, -50, 50, 30}) {
+      const double x0 = X, y0 = Y, h0 = H * M_PI / 180;
+      ejecutar(T + 8000, {{T + 10, "PRUEBA AVANZAR " + std::to_string(d)}}, nullptr);
+      const double lon = (X - x0) * cos(h0) + (Y - y0) * sin(h0);
+      const double lat = -(X - x0) * sin(h0) + (Y - y0) * cos(h0);
+      peorDist = max(peorDist, fabs(lon - d)); peorLat = max(peorLat, fabs(lat));
+      printf("  avance %+3d cm: real %+5.1f cm, desvío lateral %.1f cm\n", d, lon, lat);
+    }
+    // pinza con y sin cubo
+    ejecutar(T + 3000, {{T + 10, "PRUEBA BRAZO BAJAR"}}, nullptr);
+    ejecutar(T + 3000, {{T + 10, "PRUEBA PINZA CERRAR"}}, nullptr);
+    const bool vacia = hayEvento("PINZA estado=CERRADA");
+    ejecutar(T + 3000, {{T + 10, "PRUEBA PINZA ABRIR"}}, nullptr);
+    double gx, gy; delante(DIST_CUBO_CM, 0, gx, gy);
+    Cubo c = {gx, gy, R_AGUA, false, -1, true, true}; cubos.push_back(c);
+    ejecutar(T + 3000, {{T + 10, "PRUEBA PINZA CERRAR"}}, nullptr);
+    const bool conCubo = hayEvento("PINZA estado=CUBO");
+    printf("  pinza: cerrada sin cubo detectada=%s, con cubo detectado=%s\n", vacia ? "sí" : "NO", conCubo ? "sí" : "NO");
+    const bool ok = peorGiro < 3 && peorPivote < 2 && peorDist < 2 && peorLat < 2 && vacia && conCubo;
+    printf("\nRESULTADO CONTROL: %s (giro peor %.1f°, pivote peor %.1f cm, distancia peor %.1f cm, lateral peor %.1f cm)\n",
+           ok ? "OK" : "FALLO", peorGiro, peorPivote, peorDist, peorLat);
+    if (!ok) fallos++;
   }
   printf("\n%s\n", fallos ? "HAY FALLOS" : "TODO CORRECTO");
   return fallos ? 1 : 0;

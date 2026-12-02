@@ -10,6 +10,7 @@
 #include "mundo.h"
 #include "mision.h"
 #include "comandos.h"
+#include "control.h"
 
 static void ejecutarPrueba() {
   const uint8_t prueba = P.prueba;
@@ -21,7 +22,7 @@ static void ejecutarPrueba() {
   switch (prueba) {
     case 1: {   // PRUEBA AVANZAR <cm>: mide los pulsos para calibrar CM_POR_PULSO
       const long i0 = hwPulsosIzq(), d0 = hwPulsosDer();
-      r = avanzar(arg, PWM_CRUCERO, F_IGNORAR_US);
+      r = avanzar(arg, VEL_CRUCERO, F_IGNORAR_US);
       evento(F("PRUEBA"));
       OUT.print(F(" avanzar_cm=")); OUT.print(arg, 1);
       OUT.print(F(" pulsos_izq=")); OUT.print(hwPulsosIzq() - i0);
@@ -93,6 +94,49 @@ static void ejecutarPrueba() {
       OUT.print(F(" fiable=")); OUT.print(fabs(d) > 5 ? 1 : 0);
       break;
     }
+    case 8: {   // AUTO MOTORES: PWM fijo 100 y 190, se mide la velocidad de cada oruga
+      float v[2][2];
+      const int PWMS[2] = {100, 190};
+      for (uint8_t k = 0; k < 2 && !g_abortar; k++) {
+        const uint32_t t0 = millis();
+        long i0 = 0, d0 = 0;
+        uint32_t tm = 0;
+        while (millis() - t0 < 900) {
+          tick();
+          if (g_abortar) break;
+          hwMotores(PWMS[k], PWMS[k]);
+          if (!tm && millis() - t0 >= 450) { tm = millis(); i0 = hwPulsosIzq(); d0 = hwPulsosDer(); }
+        }
+        const float dt = (millis() - tm) / 1000.0f;
+        v[k][0] = (hwPulsosIzq() - i0) * CM_POR_PULSO / dt;
+        v[k][1] = (hwPulsosDer() - d0) * CM_POR_PULSO / dt;
+      }
+      orugasParar();
+      esperar(300);
+      evento(F("MOTORES_AUTO"));
+      if (g_abortar || v[1][0] - v[0][0] < 1 || v[1][1] - v[0][1] < 1 || v[0][0] <= 0 || v[0][1] <= 0) {
+        OUT.print(F(" ok=0 vi100=")); OUT.print(v[0][0], 1); OUT.print(F(" vd100=")); OUT.print(v[0][1], 1);
+        OUT.print(F(" vi190=")); OUT.print(v[1][0], 1); OUT.print(F(" vd190=")); OUT.print(v[1][1], 1);
+        break;
+      }
+      CFG.ffIzq = (PWMS[1] - PWMS[0]) / (v[1][0] - v[0][0]);
+      CFG.ffDer = (PWMS[1] - PWMS[0]) / (v[1][1] - v[0][1]);
+      CFG.arranqueIzq = constrain((int)(PWMS[0] - CFG.ffIzq * v[0][0]), 15, 140);
+      CFG.arranqueDer = constrain((int)(PWMS[0] - CFG.ffDer * v[0][1]), 15, 140);
+      parametrosGuardar();
+      OUT.print(F(" ok=1 ffIzq=")); OUT.print(CFG.ffIzq, 2);
+      OUT.print(F(" arranqueIzq=")); OUT.print(CFG.arranqueIzq);
+      OUT.print(F(" ffDer=")); OUT.print(CFG.ffDer, 2);
+      OUT.print(F(" arranqueDer=")); OUT.print(CFG.arranqueDer);
+      OUT.print(F(" vmaxIzq=")); OUT.print((255 - CFG.arranqueIzq) / CFG.ffIzq, 1);
+      OUT.print(F(" vmaxDer=")); OUT.print((255 - CFG.arranqueDer) / CFG.ffDer, 1);
+      break;
+    }
+    case 9:
+      r = referenciarActuadores();
+      evento(F("PRUEBA"));
+      OUT.print(F(" referencia=1"));
+      break;
     case 4:
       hwGiroCalibrar();
       reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
@@ -102,7 +146,7 @@ static void ejecutarPrueba() {
   }
   OUT.print(F(" res=")); OUT.print(r);
   finLinea();
-  hwParar();
+  orugasParar();
   R.escenario = E_NINGUNO;
 }
 
@@ -145,15 +189,18 @@ void loop() {
       evento(F("REANUDADO"));
       OUT.print(P.reanudarColonia ? F(" pos=COLONIA") : F(" pos=SITIO"));
       finLinea();
-      pinzaAbrir();   // el árbitro ha retirado el cubo eventual
-      brazoSubir();
+      referenciarActuadores();   // el árbitro ha retirado el cubo eventual
     }
   }
 
   if (R.modo == M_MARCHA && !g_abortar) {
-    if (R.escenario == E_PARTIDA) ejecutarPartida();
-    else if (R.escenario == E_AUTOTEST) ejecutarAutotest();
-    hwParar();
+    // estado de la pinza o del brazo desconocido: se releen contra sus topes
+    if (estadoPinza == PZ_DESCONOCIDA || estadoBrazo == BR_DESCONOCIDO) referenciarActuadores();
+    if (R.modo == M_MARCHA && !g_abortar) {
+      if (R.escenario == E_PARTIDA) ejecutarPartida();
+      else if (R.escenario == E_AUTOTEST) ejecutarAutotest();
+    }
+    orugasParar();
   }
 
   if (P.prueba && R.modo != M_MARCHA) ejecutarPrueba();

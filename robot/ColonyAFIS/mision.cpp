@@ -3,6 +3,7 @@
 #include "hardware.h"
 #include "color.h"
 #include "mundo.h"
+#include "control.h"
 
 // ---------------------------------------------------------------------------
 // Detección del cubo durante el barrido
@@ -45,7 +46,7 @@ static Res salirDeYacimiento() {
   const float frente = R.pose.y + FRENTE_SUELO_CM;
   const float objetivo = YAC_Y0 - ANCHO_LINEA - 2.5f;
   Res r = RES_OK;
-  if (frente > objetivo) r = avanzar(-(frente - objetivo), PWM_CRUCERO, F_SALIDA | F_IGNORAR_US);
+  if (frente > objetivo) r = avanzar(-(frente - objetivo), VEL_CRUCERO, F_SALIDA | F_IGNORAR_US);
   return r;
 }
 
@@ -128,14 +129,14 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
     } else if (fabs(R.pose.x - x) > 1.0f) {
       r = girarA(x > R.pose.x ? 0 : 180);
       if (r != RES_OK) return r;
-      r = avanzar(fabs(x - R.pose.x), PWM_LENTO, F_IGNORAR_US);
+      r = avanzar(fabs(x - R.pose.x), VEL_LENTA, F_IGNORAR_US);
       if (r != RES_OK) return r;
     }
     r = girarA(90);
     if (r != RES_OK) return r;
     // 2) Acercarse hasta justo antes de la línea del yacimiento
     if (R.pose.y < yEspera - 0.5f) {
-      r = avanzar(yEspera - R.pose.y, PWM_CRUCERO);
+      r = avanzar(yEspera - R.pose.y, VEL_CRUCERO);
       if (r != RES_OK) return r;
     }
     // 3) ¿Yacimiento ocupado por el otro robot? (el ultrasonido no ve los cubos)
@@ -162,10 +163,10 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
     confirmaciones = 0;
     claseVista = C_INDEFINIDO;
     const float yFin = min(gUltima - DIST_CUBO_CM, YAC_Y1 - FRENTE_SUELO_CM);
-    r = avanzar(max(0.0f, yFin - R.pose.y), PWM_BUSQUEDA, F_IGNORAR_US, condCubo);
+    r = avanzar(max(0.0f, yFin - R.pose.y), VEL_BUSQUEDA, F_IGNORAR_US, condCubo);
     if (r == RES_ABORTADO) return r;
     if (r == RES_CONDICION) {
-      r = avanzar(AVANCE_TRAS_DETECCION_CM, PWM_BUSQUEDA, F_IGNORAR_US);
+      r = avanzar(AVANCE_TRAS_DETECCION_CM, VEL_BUSQUEDA, F_IGNORAR_US);
       if (r == RES_ABORTADO) return r;
     }
     // 5) Cerrar solo si el robot está de verdad en el yacimiento (CDC §3.1)
@@ -246,7 +247,7 @@ Res misionLeerTarjeta() {
   uint8_t estado = T_DESCONOCIDO, previo = T_DESCONOCIDO;
   for (uint8_t k = 0; k < 3; k++) {
     if (AJUSTE[k] != 0) {
-      r = avanzar(AJUSTE[k], PWM_LENTO, F_IGNORAR_US | (AJUSTE[k] < 0 ? F_SALIDA : 0));
+      r = avanzar(AJUSTE[k], VEL_LENTA, F_IGNORAR_US | (AJUSTE[k] < 0 ? F_SALIDA : 0));
       if (r != RES_OK) return r;
     }
     const uint8_t e = leerTarjetaAqui();
@@ -305,7 +306,7 @@ void ejecutarPartida() {
     if (r == RES_ABORTADO) return;
     if (r == RES_OBSTACULO) {
       // Bloqueado (probablemente por el robot rival): retroceder un poco y replanificar
-      avanzar(-6, PWM_LENTO, F_SALIDA | F_IGNORAR_US);
+      avanzar(-6, VEL_LENTA, F_SALIDA | F_IGNORAR_US);
       esperar(800);
     }
   }

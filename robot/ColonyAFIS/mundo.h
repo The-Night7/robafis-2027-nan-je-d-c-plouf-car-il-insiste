@@ -48,6 +48,7 @@ void mundoYacVacio(int8_t yac);
 void mundoYacOcupado(int8_t yac);
 void mundoTipoYac(int8_t yac, uint8_t recurso);
 void mundoParadaEmergencia();
+void mundoCuboPerdido();
 uint8_t mejorZonaPara(uint8_t recurso);
 Accion planificar();
 float puntuacionActual();

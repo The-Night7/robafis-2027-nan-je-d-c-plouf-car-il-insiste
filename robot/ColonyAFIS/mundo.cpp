@@ -2,6 +2,7 @@
 #include "config.h"
 #include "nucleo.h"
 #include "hardware.h"
+#include "control.h"
 
 Mundo M;
 static float ultimaPuntuacion[N_INFRAS];
@@ -157,6 +158,11 @@ void mundoParadaEmergencia() {
     M.carga = R_NINGUNO;
     M.yacCarga = -1;
   }
+}
+
+void mundoCuboPerdido() {
+  M.carga = R_NINGUNO;
+  M.yacCarga = -1;
 }
 
 float puntuacionActual() {
@@ -437,8 +443,12 @@ void telemetriaEnviar() {
   OUT.print(F(" ty="));
   OUT.print(msEnYacimiento() / 1000);
   OUT.print(F(" pz="));
-  OUT.print(R.pinzaCerrada);
+  OUT.print(estadoPinza);
+  OUT.print(F(" pp="));
+  OUT.print(hwPulsosPinza());
   OUT.print(F(" br="));
-  OUT.print(R.brazoBajado);
+  OUT.print(estadoBrazo);
+  OUT.print(F(" bp="));
+  OUT.print(hwPulsosBrazo());
   finLinea();
 }

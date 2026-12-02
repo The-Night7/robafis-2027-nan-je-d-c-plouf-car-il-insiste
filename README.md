@@ -60,13 +60,16 @@ en la EEPROM del robot. `config.h` solo contiene los valores por defecto.
 2. **Asistente, pasos 1-4**: cada motor se mueve medio segundo y se responde a la pregunta
    (avanzó / retrocedió, se cerró / se abrió, bajó / subió, «se movió otra cosa» para corregir
    los puertos). El sentido del motor y el del codificador se corrigen solos.
+   Después, **«Calibración automática de las orugas»**: el robot avanza ~30 cm y mide la fuerza
+   de cada motor (PWM de arranque y PWM por cm/s) para que las dos orugas vayan igual de rápido.
 3. **Paso 5, giroscopio**: el robot gira un poco y corrige solo el signo. **El giroscopio es
    imprescindible para los partidos**: sin él la posición deriva en cada giro (comprobado en la
    simulación: el auto-test funciona, un partido completo no).
 4. **Paso 6, distancia**: «Avanzar 50 cm», medir con una regla, escribir el valor, «Aplicar».
-5. **Pasos 8-9**: llevar la pinza y el brazo a sus posiciones con los botones finos y guardar
-   «cerrada sin cubo», «cerrada con cubo» y «brazo abajo». El robot detecta que ha cogido un cubo
-   cuando la pinza se bloquea entre esas dos posiciones.
+5. **Pasos 8-9**: «Abrir hasta el tope» / «Subir hasta el tope» (posición 0), luego llevar la
+   pinza y el brazo con los botones finos y guardar «cerrada sin cubo», «cerrada con cubo» y
+   «brazo abajo». El robot detecta que ha cogido un cubo cuando la pinza se bloquea entre esas
+   dos posiciones.
 6. **Medidas del robot** (cm, desde el centro entre las orugas): frente y detrás de las orugas,
    mitad de la anchura, centro del cubo en la pinza, punto que ve el sensor de color, sigue-líneas,
    mitad de la abertura de la pinza. Navegación, giros y seguridad se calculan con ellas.
@@ -92,6 +95,14 @@ en la EEPROM del robot. `config.h` solo contiene los valores por defecto.
   Si la pinza se bloquea antes del final, hay cubo: se identifica con el sensor de color. Si no,
   siguiente carril (calculados a partir de la abertura de la pinza). La pinza solo se cierra si el
   robot toca el yacimiento (CDC: hay que estar dentro para coger).
+- **Control de las orugas** (`control.cpp`): cada oruga está regulada en velocidad con su
+  codificador (PI + modelo del motor medido por la calibración automática). Avances con perfil
+  trapezoidal y frenado activo; giros con perfil de velocidad angular y llegada estable.
+- **Pinza y brazo**: acercamiento proporcional con zona lenta, bloqueo detectado por la velocidad
+  del codificador. Al abrir la pinza / subir el brazo se va hasta el tope mecánico y el
+  codificador se pone a 0: el estado (abierta / cerrada / con cubo / brazo arriba / abajo) se
+  relee en cada ciclo y se muestra en la interfaz. Si el cubo cae durante el transporte, la pinza
+  (que sigue apretando) lo nota: evento `CUBO_PERDIDO`.
 - **Deriva del giroscopio**: cada vez que el robot está parado se mide la deriva y se resta.
 - **Tarjeta de estado**: hasta 3 lecturas en posiciones distintas; un cambio de 2 estados o más
   respecto a la estimación (o un colapso) debe confirmarse con una segunda lectura.
@@ -140,9 +151,16 @@ cd robot/simulacion
 ./simular.sh partida 12
 ```
 
-El segundo argumento es la semilla (posición de los cubos). Resultados actuales: 10/10 auto-tests
-correctos (17-42 s, límite 120 s) y 5/5 partidos de 6 min sin ninguna infracción, con 2 a 4
-infraestructuras. `SIM_TRAZA=1` muestra toda la telemetría y `SIM_SIN_GIRO=1` simula un robot
+```bash
+./simular.sh control
+```
+
+El segundo argumento es la semilla (posición de los cubos). La física incluye inercia, rozamiento
+estático, un motor 10 % más débil, pilas que se descargan y una pinza/brazo que arrancan en una
+posición cualquiera. Resultados actuales: 10/10 auto-tests correctos (18-37 s, límite 120 s),
+5/5 partidos de 6 min sin ninguna infracción (3-4 infraestructuras) y, en `control`: giros con
+error < 1,5°, el centro se desplaza < 0,5 cm al pivotar, avances de 50 cm con error y desvío
+< 0,3 cm, pinza con y sin cubo bien detectada. `SIM_TRAZA=1` muestra toda la telemetría y `SIM_SIN_GIRO=1` simula un robot
 sin giroscopio.
 
 ---
@@ -192,6 +210,7 @@ PING                                             (latido cada 500 ms)
 ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
 PARAM | PARAM nombre=valor ... | PARAM_DEFECTO   (ajustes guardados en la EEPROM)
 SENSORES 1|0 | MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms> | CERO PINZA|BRAZO | AUTO GIRO
+AUTO MOTORES | REFERENCIAR
 PRUEBA AVANZAR <cm> | PRUEBA GIRAR <°> | PRUEBA PINZA ABRIR|CERRAR | PRUEBA GIROSCOPIO
 ```
 

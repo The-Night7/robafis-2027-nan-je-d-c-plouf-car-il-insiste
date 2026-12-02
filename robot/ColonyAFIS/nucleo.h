@@ -72,7 +72,7 @@ uint32_t msEnYacimiento();
 // --- Movimiento -------------------------------------------------------------
 float difAngulo(float a, float b);   // a - b en [-180, 180]
 Res girarA(float rumbo);
-Res avanzar(float cm, int pwmMax, uint8_t flags = 0, bool (*cond)() = nullptr);
+Res avanzar(float cm, float vMax, uint8_t flags = 0, bool (*cond)() = nullptr);   // vMax en cm/s
 Res irA(float x, float y, uint8_t flags = 0);
 
 // --- Navegación en el terreno ---------------------------------------------------
@@ -94,5 +94,6 @@ Res pinzaCerrar();
 bool pinzaTieneCubo();    // tras cerrar: la pinza se ha bloqueado antes del final
 
 // --- Brazo ----------------------------------------------------------------------
-Res brazoSubir();
+Res brazoSubir();          // hasta el tope (si BRAZO_TOPE): el codificador se pone a 0
 Res brazoBajar();
+Res referenciarActuadores(); // brazo arriba + pinza abierta, contra sus topes

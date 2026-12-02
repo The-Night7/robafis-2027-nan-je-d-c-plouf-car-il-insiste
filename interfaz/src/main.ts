@@ -181,6 +181,18 @@ function pintar() {
   $("d-accion").textContent = tel ? ACCION[tel.a] ?? tel.a : "—";
   $("d-detectado").textContent = detectado;
   $("d-carga").textContent = tel ? NOMBRE_RECURSO[tel.c] ?? tel.c : "—";
+  const PINZA: Record<string, string> = { A: "Abierta", C: "Cerrada, sin cubo", K: "Sujeta un cubo", M: "Moviéndose…", "?": "Desconocida (se referencia al iniciar)" };
+  const BRAZO: Record<string, string> = { U: "Arriba", D: "Abajo", M: "Moviéndose…", "?": "Desconocido (se referencia al iniciar)" };
+  const dp = $("d-pinza"), db = $("d-brazo");
+  if (tel) {
+    const cubo = tel.pz === "K" && tel.c !== "NINGUNO" ? `<span class="cubo ${tel.c}"></span> ` : "";
+    dp.innerHTML = `<span class="chip">${cubo}${PINZA[tel.pz] ?? tel.pz} <small>${tel.pp}</small></span>`;
+    db.innerHTML = `<span class="chip">${BRAZO[tel.br] ?? tel.br} <small>${tel.bp}</small></span>`;
+    dp.classList.toggle("alerta", tel.pz === "?");
+    db.classList.toggle("alerta", tel.br === "?");
+  } else {
+    dp.textContent = db.textContent = "—";
+  }
   const zonas: Record<string, string> = { ...NOMBRE_INFRA, OBSERVACION: "Observación", NINGUNA: "—" };
   $("d-zona").textContent = tel ? zonas[tel.z] ?? tel.z : "—";
   $("d-territorio").textContent = NOMBRE_ESTADO[te];

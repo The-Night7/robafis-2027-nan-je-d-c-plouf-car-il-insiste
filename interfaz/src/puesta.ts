@@ -147,8 +147,13 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
       if (!exigir()) return;
       enviar(`MOVER ${b.dataset.jog} ${b.dataset.pwm} 120`);
     }));
-  $("btn-cero-pinza").addEventListener("click", () => { if (exigir()) enviar("CERO PINZA"); });
-  $("btn-cero-brazo").addEventListener("click", () => { if (exigir()) enviar("CERO BRAZO"); });
+  $("btn-cero-pinza").addEventListener("click", () => { if (exigir()) enviar("PRUEBA PINZA ABRIR"); });
+  $("btn-cero-brazo").addEventListener("click", () => { if (exigir()) enviar("PRUEBA BRAZO SUBIR"); });
+  $("btn-auto-motores").addEventListener("click", () => {
+    if (!exigir()) return;
+    $("est-motores").textContent = "Midiendo… (el robot avanza unos 30 cm)";
+    enviar("AUTO MOTORES");
+  });
   const posicion = (k: "ep" | "eb") => Number(ultimoSen[k] ?? NaN);
   $("btn-pinza-vacia").addEventListener("click", async () => {
     const p = posicion("ep");
@@ -252,6 +257,15 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
               : `✔ Giroscopio correcto${c.cambiado === "1" ? " (signo corregido y guardado)" : ""}: ${c.delta}° medidos.`;
           $("paso-360").hidden = c.giroscopio !== "0";
           return false;
+        case "MOTORES_AUTO": {
+          if (c.ok !== "1") { $("est-motores").textContent = "⚠ Fallo: el robot no se ha movido bien. Completa los pasos 1 y 2 y vuelve a intentarlo."; return false; }
+          const vi = Number(c.vmaxIzq), vd = Number(c.vmaxDer);
+          const dif = Math.abs(vi - vd) / Math.max(vi, vd) * 100;
+          $("est-motores").textContent = `✔ Guardado. Velocidad máx.: izq. ${vi} cm/s, der. ${vd} cm/s` +
+            (dif > 15 ? ` — un motor es ${dif.toFixed(0)} % más débil: el regulador lo compensa, pero revisa la oruga (¿tensa, rozando?).` : ".");
+          enviar("PARAM").catch(() => undefined);
+          return false;
+        }
         case "PRUEBA":
           if (esperandoDist && c.avanzar_cm) $("est-dist").textContent = "Mide la distancia real y escríbela aquí:";
           return false;

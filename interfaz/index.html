@@ -123,6 +123,8 @@
           <dt>Acción</dt><dd id="d-accion">—</dd>
           <dt>Recurso detectado</dt><dd id="d-detectado">—</dd>
           <dt>Recurso transportado</dt><dd id="d-carga">—</dd>
+          <dt>Pinza</dt><dd id="d-pinza">—</dd>
+          <dt>Brazo</dt><dd id="d-brazo">—</dd>
           <dt>Zona objetivo</dt><dd id="d-zona">—</dd>
           <dt>Estado del territorio conocido</dt><dd id="d-territorio">—</dd>
           <dt>Yacimientos (izq./centro/der.)</dt><dd id="d-yac">? ? ?</dd>
@@ -198,6 +200,10 @@
           <button class="sec peq" data-d="1">Bajó</button><button class="sec peq" data-d="-1">Subió</button><button class="sec peq" data-d="0">Se movió otra cosa</button></div>
         <div class="estado"></div>
       </div>
+      <div class="paso">
+        <div class="paso-cab"><span class="num">⚙</span><b>Calibración automática de las orugas</b><button id="btn-auto-motores" class="sec peq">Calibrar</button></div>
+        <div class="estado" id="est-motores">Tras los pasos 1 y 2: el robot avanza ~30 cm y mide la fuerza de cada motor para que las dos orugas vayan igual de rápido (línea recta y giro sobre su centro).</div>
+      </div>
       <div class="paso" id="paso-ranuras" hidden>
         <div class="paso-cab"><b>¿En qué puerto está cada motor?</b></div>
         <div class="ranuras">
@@ -232,7 +238,7 @@
           <span class="lectura">posición: <b id="j-ep">—</b></span>
         </div>
         <div class="fila fila-peq">
-          <button id="btn-cero-pinza" class="sec peq">Abierta = 0</button>
+          <button id="btn-cero-pinza" class="sec peq">Abrir hasta el tope (= 0)</button>
           <button id="btn-pinza-vacia" class="sec peq">Guardar «cerrada sin cubo»</button>
           <button id="btn-pinza-cubo" class="sec peq">Guardar «cerrada con cubo»</button>
         </div>
@@ -246,7 +252,7 @@
           <span class="lectura">posición: <b id="j-eb">—</b></span>
         </div>
         <div class="fila fila-peq">
-          <button id="btn-cero-brazo" class="sec peq">Arriba = 0</button>
+          <button id="btn-cero-brazo" class="sec peq">Subir hasta el tope (= 0)</button>
           <button id="btn-brazo-abajo" class="sec peq">Guardar «abajo» (pinza a ras del suelo)</button>
         </div>
         <div class="estado" id="est-brazo"></div>

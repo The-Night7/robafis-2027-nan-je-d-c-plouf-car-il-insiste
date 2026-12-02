@@ -211,3 +211,6 @@ table.infras { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tabla-param input.cambiado { border-color: var(--acento); }
 .casilla.peq { font-size: 12px; }
 @media (max-width: 700px) { .ranuras { grid-template-columns: repeat(2, minmax(0, 1fr)); } .asistente { grid-row: auto; } }
+.chip { display: inline-flex; align-items: center; gap: 6px; }
+.chip small { color: var(--texto-suave); font-weight: 500; }
+.datos dd.alerta { color: var(--peligro); }

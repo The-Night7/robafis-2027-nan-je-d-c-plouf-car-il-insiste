@@ -33,9 +33,24 @@ struct Parametros {
   float poseX;
   float poseY;
   float yPasillo;
-  int16_t pwmCrucero;
-  int16_t pwmLento;
-  int16_t pwmBusqueda;
+  float velCrucero;
+  float velLenta;
+  float velBusqueda;
+  float aceleracion;
+  float ffIzq;
+  float ffDer;
+  int16_t arranqueIzq;
+  int16_t arranqueDer;
+  float kpVel;
+  float kiVel;
+  float kpRumbo;
+  float giroVelMax;
+  float giroAcel;
+  int16_t pinzaPwm;
+  int8_t pinzaTope;
+  int16_t brazoPwm;
+  int16_t brazoPwmBajar;
+  int8_t brazoTope;
   int16_t pinzaPulsos;
   int16_t pinzaSostener;
   int16_t pinzaCubo;
@@ -83,9 +98,24 @@ void parametroImprimir(Print& p, const DescParam* d);
 #define POSE_INICIAL_X (CFG.poseX)
 #define POSE_INICIAL_Y (CFG.poseY)
 #define Y_PASILLO (CFG.yPasillo)
-#define PWM_CRUCERO (CFG.pwmCrucero)
-#define PWM_LENTO (CFG.pwmLento)
-#define PWM_BUSQUEDA (CFG.pwmBusqueda)
+#define VEL_CRUCERO (CFG.velCrucero)
+#define VEL_LENTA (CFG.velLenta)
+#define VEL_BUSQUEDA (CFG.velBusqueda)
+#define ACELERACION (CFG.aceleracion)
+#define FF_IZQ (CFG.ffIzq)
+#define FF_DER (CFG.ffDer)
+#define ARRANQUE_IZQ (CFG.arranqueIzq)
+#define ARRANQUE_DER (CFG.arranqueDer)
+#define KP_VEL (CFG.kpVel)
+#define KI_VEL (CFG.kiVel)
+#define KP_RUMBO (CFG.kpRumbo)
+#define GIRO_VEL_MAX (CFG.giroVelMax)
+#define GIRO_ACEL (CFG.giroAcel)
+#define PINZA_PWM (CFG.pinzaPwm)
+#define PINZA_TOPE (CFG.pinzaTope)
+#define BRAZO_PWM (CFG.brazoPwm)
+#define BRAZO_PWM_BAJAR (CFG.brazoPwmBajar)
+#define BRAZO_TOPE (CFG.brazoTope)
 #define PINZA_PULSOS_CIERRE (CFG.pinzaPulsos)
 #define PINZA_PWM_SOSTENER (CFG.pinzaSostener)
 #define PINZA_PULSOS_CUBO (CFG.pinzaCubo)
