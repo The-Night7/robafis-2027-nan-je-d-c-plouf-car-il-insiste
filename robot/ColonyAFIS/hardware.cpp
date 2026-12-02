@@ -1,0 +1,191 @@
+#include "hardware.h"
+#include "config.h"
+#include <MeMegaPi.h>
+#include <Wire.h>
+
+// ---------------------------------------------------------------------------
+// Codificadores: una rutina de interrupción por motor (como el firmware oficial)
+// ---------------------------------------------------------------------------
+static MeEncoderOnBoard encIzq, encDer, encPinza;
+
+static void isrIzq()   { if (digitalRead(encIzq.getPortB()) == 0) encIzq.pulsePosMinus(); else encIzq.pulsePosPlus(); }
+static void isrDer()   { if (digitalRead(encDer.getPortB()) == 0) encDer.pulsePosMinus(); else encDer.pulsePosPlus(); }
+static void isrPinza() { if (digitalRead(encPinza.getPortB()) == 0) encPinza.pulsePosMinus(); else encPinza.pulsePosPlus(); }
+
+static long leerPulsos(MeEncoderOnBoard& e) {
+  noInterrupts();
+  long p = e.getPulsePos();
+  interrupts();
+  return p;
+}
+
+static void prepararEncoder(MeEncoderOnBoard& e, uint8_t slot, void (*isr)()) {
+  e.reset(slot);
+  attachInterrupt(e.getIntNum(), isr, RISING);
+  e.setPulse(8);
+  e.setRatio(46.67);
+  e.setMotionMode(DIRECT_MODE);
+  e.setMotorPwm(0);
+}
+
+// ---------------------------------------------------------------------------
+#if USAR_GIROSCOPIO
+static MeGyro giro(0, DIRECCION_GIROSCOPIO);
+#endif
+static bool giroOk = false;
+static float giroPrevio = 0, giroAcum = 0;
+static uint32_t tGiro = 0;
+
+#if USAR_ULTRASONIDO
+static MeUltrasonicSensor us(PUERTO_ULTRASONIDO);
+#endif
+static float distUS = 999;
+static uint32_t tUS = 0;
+
+#if USAR_SIGUELINEAS
+static MeLineFollower lineas(PUERTO_SIGUELINEAS);
+#endif
+static uint8_t estadoLinea = 0;
+
+// ---------------------------------------------------------------------------
+// Sensor de color
+// ---------------------------------------------------------------------------
+#if TIPO_SENSOR_COLOR == 1
+static MeColorSensor sensorColor(PUERTO_COLOR);
+#endif
+static bool colorOk = false;
+static uint32_t tColor = 0;
+
+#if TIPO_SENSOR_COLOR == 2
+// TCS34725 por I2C directo (sin librería adicional)
+static const uint8_t TCS_DIR = 0x29;
+static void tcsEscribir(uint8_t reg, uint8_t v) {
+  Wire.beginTransmission(TCS_DIR); Wire.write(0x80 | reg); Wire.write(v); Wire.endTransmission();
+}
+static bool tcsLeer(uint8_t reg, uint8_t* buf, uint8_t n) {
+  Wire.beginTransmission(TCS_DIR); Wire.write(0xA0 | reg);
+  if (Wire.endTransmission() != 0) return false;
+  if (Wire.requestFrom(TCS_DIR, n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+#endif
+
+// ---------------------------------------------------------------------------
+void hwIniciar() {
+  prepararEncoder(encIzq, SLOT_MOTOR_IZQ, isrIzq);
+  prepararEncoder(encDer, SLOT_MOTOR_DER, isrDer);
+  prepararEncoder(encPinza, SLOT_PINZA, isrPinza);
+
+  // PWM a ~970 Hz como el firmware MegaPi de Makeblock
+  TCCR1A = _BV(WGM10);
+  TCCR1B = _BV(CS11) | _BV(CS10) | _BV(WGM12);
+  TCCR2A = _BV(WGM21) | _BV(WGM20);
+  TCCR2B = _BV(CS22);
+  TCCR3A = _BV(WGM30);
+  TCCR3B = _BV(CS31) | _BV(CS30) | _BV(WGM32);
+  TCCR4A = _BV(WGM40);
+  TCCR4B = _BV(CS41) | _BV(CS40) | _BV(WGM42);
+
+  Wire.begin();
+#if USAR_GIROSCOPIO
+  hwGiroCalibrar();
+#endif
+
+#if TIPO_SENSOR_COLOR == 1
+  sensorColor.SensorInit();   // BH1745: una medida nueva cada 160 ms
+  colorOk = true;
+#elif TIPO_SENSOR_COLOR == 2
+  uint8_t id = 0;
+  colorOk = tcsLeer(0x12, &id, 1) && (id == 0x44 || id == 0x4D || id == 0x10);
+  tcsEscribir(0x01, 0xF6);  // ATIME 24 ms
+  tcsEscribir(0x0F, 0x01);  // ganancia x4
+  tcsEscribir(0x00, 0x01);  // PON
+  delay(3);
+  tcsEscribir(0x00, 0x03);  // PON | AEN
+#endif
+}
+
+void hwGiroCalibrar() {
+#if USAR_GIROSCOPIO
+  hwParar();
+  giro.begin();   // incluye la calibración del cero
+  giro.update();
+  giroOk = (giro.getAccZ() != 0 || giro.getAccX() != 0 || giro.getAccY() != 0);
+  giroPrevio = giro.getAngleZ();
+  giroAcum = 0;
+  tGiro = millis();
+#endif
+}
+
+bool hwGiroPresente() { return giroOk; }
+float hwRumboGiro() { return giroAcum; }
+
+void hwActualizar() {
+  const uint32_t ahora = millis();
+#if USAR_GIROSCOPIO
+  if (giroOk && ahora - tGiro >= 8) {
+    tGiro = ahora;
+    giro.update();
+    float a = giro.getAngleZ();
+    float d = a - giroPrevio;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    giroPrevio = a;
+    giroAcum += SIGNO_GIROSCOPIO * d;
+  }
+#endif
+#if USAR_ULTRASONIDO
+  if (ahora - tUS >= 60) {
+    tUS = ahora;
+    float d = us.distanceCm(200);
+    distUS = (d <= 0 || d >= 199) ? 999 : d;
+  }
+#endif
+#if USAR_SIGUELINEAS
+  uint8_t s = lineas.readSensors();   // 0 = los dos en negro, 3 = los dos en blanco
+  estadoLinea = ((s & 0x02) ? 0 : 1) | ((s & 0x01) ? 0 : 2);
+#endif
+}
+
+void hwMotores(int izq, int der) {
+  encIzq.setMotorPwm(constrain(izq, -255, 255) * SENTIDO_MOTOR_IZQ);
+  encDer.setMotorPwm(constrain(der, -255, 255) * SENTIDO_MOTOR_DER);
+}
+void hwParar() { hwMotores(0, 0); }
+long hwPulsosIzq() { return leerPulsos(encIzq) * SENTIDO_COD_IZQ; }
+long hwPulsosDer() { return leerPulsos(encDer) * SENTIDO_COD_DER; }
+
+void hwPinzaPwm(int pwm) { encPinza.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_PINZA); }
+long hwPulsosPinza() { return leerPulsos(encPinza) * SENTIDO_PINZA; }
+
+float hwDistanciaUS() { return distUS; }
+uint8_t hwLinea() { return estadoLinea; }
+bool hwColorPresente() { return colorOk; }
+
+bool hwLeerColor(LecturaColor& l) {
+  const uint32_t ahora = millis();
+#if TIPO_SENSOR_COLOR == 1
+  if (ahora - tColor < 165) return false;
+  tColor = ahora;
+  sensorColor.ColorDataRead();
+  l.r = sensorColor.ReturnRedData();
+  l.g = sensorColor.ReturnGreenData();
+  l.b = sensorColor.ReturnBlueData();
+  l.c = sensorColor.ReturnColorData();
+  return true;
+#elif TIPO_SENSOR_COLOR == 2
+  if (ahora - tColor < 25) return false;
+  tColor = ahora;
+  uint8_t b[8];
+  if (!tcsLeer(0x14, b, 8)) return false;
+  l.c = b[1] << 8 | b[0];
+  l.r = b[3] << 8 | b[2];
+  l.g = b[5] << 8 | b[4];
+  l.b = b[7] << 8 | b[6];
+  return true;
+#else
+  (void)l; (void)ahora;
+  return false;
+#endif
+}

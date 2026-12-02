@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ColonyAFIS — Gobernador</title>
+  <link rel="stylesheet" href="./src/estilos.css" />
+</head>
+<body>
+  <header class="cabecera">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">⬢</span>
+      <div>
+        <h1>ColonyAFIS</h1>
+        <p>Puesto del gobernador · ROBAFIS 2026</p>
+      </div>
+    </div>
+    <div class="conexion">
+      <span id="pastilla-enlace" class="pastilla apagada">Desconectado</span>
+      <button id="btn-serie" class="sec">USB / Bluetooth (serie)</button>
+      <button id="btn-ble" class="sec">Bluetooth BLE</button>
+      <button id="btn-sim" class="sec">Robot simulado</button>
+      <button id="btn-desconectar" class="sec" hidden>Desconectar</button>
+    </div>
+  </header>
+
+  <nav class="pestanas" role="tablist">
+    <button class="pestana activa" data-pestana="partido" role="tab">Partido</button>
+    <button class="pestana" data-pestana="mantenimiento" role="tab">Mantenimiento y calibración</button>
+  </nav>
+
+  <main id="vista-partido" class="rejilla">
+    <!-- Columna izquierda: preparación y mando -->
+    <section class="col">
+      <div class="tarjeta" id="tarjeta-prep">
+        <h2>1 · Preparación</h2>
+        <p class="ayuda">Solo antes del inicio. Después, únicamente parada, reanudación y fin (CDC §3.1).</p>
+        <label class="campo">Duración anunciada por el árbitro
+          <select id="duracion">
+            <option value="360" selected>6 min</option><option value="420">7 min</option>
+            <option value="480">8 min</option><option value="540">9 min</option>
+            <option value="600">10 min</option><option value="660">11 min</option>
+            <option value="720">12 min</option>
+          </select>
+        </label>
+        <div class="campo">
+          <label class="casilla"><input type="checkbox" id="est-conocida" /> Estabilidad inicial comunicada</label>
+          <input type="number" id="est-inicial" min="40" max="100" value="80" disabled />
+        </div>
+        <label class="campo">Estrategia
+          <select id="estrategia">
+            <option value="EQUILIBRADA" selected>Equilibrada (recomendada)</option>
+            <option value="AGRESIVA">Agresiva (más industrias)</option>
+            <option value="ECOLOGICA">Ecológica (preservar el territorio)</option>
+            <option value="HABITAT">Segura (hábitats y granjas)</option>
+          </select>
+        </label>
+        <fieldset class="campo yac">
+          <legend>Tipo de los yacimientos (si se conoce)</legend>
+          <label>Izquierdo<select id="yac0"></select></label>
+          <label>Central<select id="yac1"></select></label>
+          <label>Derecho<select id="yac2"></select></label>
+        </fieldset>
+        <div class="fila">
+          <button id="btn-conf" class="sec ancho">Enviar configuración</button>
+        </div>
+        <div class="fila">
+          <button id="btn-partida" class="prim ancho">▶ Iniciar partida</button>
+          <button id="btn-autotest" class="prim2 ancho">▶ Auto-test</button>
+        </div>
+        <p id="conf-estado" class="ayuda"></p>
+      </div>
+
+      <div class="tarjeta">
+        <h2>2 · Mando</h2>
+        <button id="btn-parada" class="parada" title="Tecla Escape o barra espaciadora">
+          PARADA DE EMERGENCIA<small>Esc · Espacio</small>
+        </button>
+        <div class="fila">
+          <button id="btn-reanudar" class="prim ancho">Reanudar en el sitio</button>
+          <button id="btn-reanudar-col" class="sec ancho">Reanudar desde la colonia</button>
+        </div>
+        <p class="ayuda">«Desde la colonia»: el mantenedor ha recolocado el robot en la marca de salida.</p>
+        <button id="btn-fin" class="sec ancho">■ Fin de la ejecución</button>
+      </div>
+    </section>
+
+    <!-- Columna central: cronómetro, territorio y mapa -->
+    <section class="col central">
+      <div class="tarjeta marcador">
+        <div class="bloque">
+          <span class="etiqueta">Tiempo restante</span>
+          <span id="crono" class="crono">--:--</span>
+        </div>
+        <div class="bloque">
+          <span class="etiqueta">Estado del robot</span>
+          <span id="modo" class="modo">DESCONECTADO</span>
+        </div>
+        <div class="bloque">
+          <span class="etiqueta">Prosperidad</span>
+          <span id="puntos" class="crono">0</span>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <div class="territorio">
+          <span id="te-pastilla" class="te DESCONOCIDO">Estado desconocido</span>
+          <div class="barra" title="Estabilidad estimada por el robot">
+            <div class="umbral" style="left:30%"></div><div class="umbral" style="left:50%"></div><div class="umbral" style="left:70%"></div>
+            <div id="barra-est" class="relleno" style="width:0%"></div>
+          </div>
+          <span id="est-valor" class="est-valor">—</span>
+        </div>
+        <canvas id="mapa" aria-label="Mapa del territorio con la posición estimada del robot"></canvas>
+        <p class="ayuda centro">Nuestra colonia abajo · posición estimada por odometría y giroscopio</p>
+      </div>
+    </section>
+
+    <!-- Columna derecha: supervisión -->
+    <section class="col">
+      <div class="tarjeta">
+        <h2>Robot</h2>
+        <dl class="datos">
+          <dt>Acción</dt><dd id="d-accion">—</dd>
+          <dt>Recurso detectado</dt><dd id="d-detectado">—</dd>
+          <dt>Recurso transportado</dt><dd id="d-carga">—</dd>
+          <dt>Zona objetivo</dt><dd id="d-zona">—</dd>
+          <dt>Estado del territorio conocido</dt><dd id="d-territorio">—</dd>
+          <dt>Yacimientos (izq./centro/der.)</dt><dd id="d-yac">? ? ?</dd>
+          <dt>Tiempo en yacimiento</dt><dd id="d-ty">—</dd>
+          <dt>Ultrasonido</dt><dd id="d-us">—</dd>
+        </dl>
+      </div>
+      <div class="tarjeta">
+        <h2>Colonia</h2>
+        <table class="infras">
+          <thead><tr><th>Infraestructura</th><th>Construidas</th><th>En curso</th><th>Puntos</th></tr></thead>
+          <tbody id="tabla-infras"></tbody>
+        </table>
+        <h3>Bonificaciones (CDC / Reglamento art. 9.6)</h3>
+        <ul class="bonus" id="bonus"></ul>
+      </div>
+      <div class="tarjeta">
+        <div class="titulo-fila">
+          <h2>Diario</h2>
+          <button id="btn-csv" class="sec peq">Exportar CSV</button>
+        </div>
+        <ol id="diario" class="diario"></ol>
+      </div>
+    </section>
+  </main>
+
+  <main id="vista-mantenimiento" class="rejilla mant" hidden>
+    <section class="tarjeta">
+      <h2>Calibración de colores</h2>
+      <p class="ayuda">Colocar el sensor de color sobre cada muestra (a la distancia de trabajo real) y pulsar la clase correspondiente. Los valores se guardan en la EEPROM del robot.</p>
+      <div id="botones-cal" class="botones-cal"></div>
+      <div class="fila">
+        <button id="btn-leer-color" class="sec ancho">Leer color actual</button>
+        <button id="btn-refs" class="sec ancho">Ver referencias</button>
+        <button id="btn-borrar-cal" class="sec ancho">Borrar calibración</button>
+      </div>
+    </section>
+    <section class="tarjeta">
+      <h2>Pruebas de movimiento</h2>
+      <p class="ayuda">Para calibrar CM_POR_PULSO: «Avanzar 100 cm», medir la distancia real y aplicar CM_POR_PULSO × (real / 100) en config.h.</p>
+      <div class="fila">
+        <label class="campo corto">Distancia (cm)<input type="number" id="p-dist" value="50" /></label>
+        <button id="btn-p-avanzar" class="sec ancho">Avanzar</button>
+      </div>
+      <div class="fila">
+        <label class="campo corto">Ángulo (°)<input type="number" id="p-ang" value="90" /></label>
+        <button id="btn-p-girar" class="sec ancho">Girar</button>
+      </div>
+      <div class="fila">
+        <button id="btn-p-abrir" class="sec ancho">Abrir pinza</button>
+        <button id="btn-p-cerrar" class="sec ancho">Cerrar pinza</button>
+        <button id="btn-p-giro" class="sec ancho">Recalibrar giroscopio</button>
+      </div>
+      <button id="btn-p-parar" class="parada peq">PARAR</button>
+    </section>
+    <section class="tarjeta">
+      <h2>Terminal</h2>
+      <p class="ayuda">Envío directo de una orden del protocolo (ver README).</p>
+      <form id="form-terminal" class="fila">
+        <input id="terminal" class="ancho" placeholder="ESTADO" autocomplete="off" />
+        <button class="sec">Enviar</button>
+      </form>
+      <h3>Bluetooth BLE (avanzado)</h3>
+      <label class="campo">Servicio<input id="ble-serv" /></label>
+      <label class="campo">Característica de escritura<input id="ble-esc" /></label>
+      <label class="campo">Característica de notificación<input id="ble-not" /></label>
+      <h3>Tráfico bruto</h3>
+      <pre id="bruto" class="bruto"></pre>
+    </section>
+  </main>
+
+  <div id="aviso" class="aviso" role="alert" hidden></div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+#include "color.h"
+#include "mapa.h"
+#include <EEPROM.h>
+
+static const uint16_t MAGIA = 0xC0A5;
+static const int DIR_EEPROM = 0;
+static const float UMBRAL_DISTANCIA = 0.32f;   // más allá: C_INDEFINIDO
+
+// Valores por defecto aproximados (Me Color Sensor a ~1.5 cm). ¡Calibrar siempre!
+static LecturaColor ref[N_CLASES] = {
+  {420, 470, 400, 1300},   // suelo gris
+  {900, 980, 860, 2700},   // suelo blanco
+  {60, 65, 60, 190},       // negro (línea)
+  {120, 260, 520, 900},    // cubo azul
+  {1000, 850, 260, 2100},  // cubo amarillo
+  {800, 200, 170, 1150},   // cubo rojo
+  {220, 520, 260, 1000},   // tarjeta verde
+  {1000, 880, 300, 2200},  // tarjeta amarilla
+  {1000, 450, 200, 1650},  // tarjeta naranja
+  {780, 210, 190, 1180},   // tarjeta roja
+  {70, 75, 70, 220},       // tarjeta negra
+};
+
+static const char* const NOMBRES[N_CLASES] = {
+  "SUELO_GRIS", "SUELO_BLANCO", "NEGRO", "CUBO_AZUL", "CUBO_AMARILLO", "CUBO_ROJO",
+  "TARJ_VERDE", "TARJ_AMARILLA", "TARJ_NARANJA", "TARJ_ROJA", "TARJ_NEGRA",
+};
+
+const char* nombreClase(uint8_t c) { return c < N_CLASES ? NOMBRES[c] : "INDEFINIDO"; }
+
+uint8_t claseDeNombre(const char* s) {
+  for (uint8_t i = 0; i < N_CLASES; i++)
+    if (strcasecmp(s, NOMBRES[i]) == 0) return i;
+  return C_INDEFINIDO;
+}
+
+void colorReferencia(uint8_t clase, LecturaColor& l) { if (clase < N_CLASES) l = ref[clase]; }
+
+void colorIniciar() {
+  uint16_t m;
+  EEPROM.get(DIR_EEPROM, m);
+  if (m == MAGIA) EEPROM.get(DIR_EEPROM + 2, ref);
+}
+
+static void guardar() {
+  EEPROM.put(DIR_EEPROM, MAGIA);
+  EEPROM.put(DIR_EEPROM + 2, ref);
+}
+
+void colorBorrarCalibracion() {
+  EEPROM.put(DIR_EEPROM, (uint16_t)0xFFFF);
+}
+
+// Descriptor: cromaticidad (r,g,b normalizados) + luminosidad logarítmica
+static void descriptor(const LecturaColor& l, float d[4]) {
+  float s = (float)l.r + l.g + l.b + 1.0f;
+  d[0] = l.r / s;
+  d[1] = l.g / s;
+  d[2] = l.b / s;
+  d[3] = log((float)l.c + (float)l.r + l.g + l.b + 1.0f) / 10.0f;
+}
+
+uint8_t colorClasificar(const LecturaColor& l, uint16_t mascara, float* distancia) {
+  float d[4], e[4];
+  descriptor(l, d);
+  uint8_t mejor = C_INDEFINIDO;
+  float dmin = 1e9;
+  for (uint8_t i = 0; i < N_CLASES; i++) {
+    if (!(mascara & MASCARA(i))) continue;
+    descriptor(ref[i], e);
+    // la cromaticidad pesa más que la luminosidad (la iluminación varía)
+    float dist = 2.0f * (sq(d[0] - e[0]) + sq(d[1] - e[1]) + sq(d[2] - e[2]));
+    dist = sqrt(dist) + 0.6f * fabs(d[3] - e[3]);
+    if (dist < dmin) { dmin = dist; mejor = i; }
+  }
+  if (distancia) *distancia = dmin;
+  return dmin <= UMBRAL_DISTANCIA ? mejor : C_INDEFINIDO;
+}
+
+bool colorCalibrar(uint8_t clase, LecturaColor& media) {
+  if (clase >= N_CLASES || !hwColorPresente()) return false;
+  uint32_t sr = 0, sg = 0, sb = 0, sc = 0;
+  uint8_t n = 0;
+  const uint32_t t0 = millis();
+  while (n < 20 && millis() - t0 < 4000) {
+    LecturaColor l;
+    if (hwLeerColor(l)) { sr += l.r; sg += l.g; sb += l.b; sc += l.c; n++; }
+  }
+  if (n < 5) return false;
+  media = {(uint16_t)(sr / n), (uint16_t)(sg / n), (uint16_t)(sb / n), (uint16_t)(sc / n)};
+  ref[clase] = media;
+  guardar();
+  return true;
+}
+
+uint8_t recursoDeClase(uint8_t c) {
+  switch (c) {
+    case C_CUBO_AZUL: return R_AGUA;
+    case C_CUBO_AMARILLO: return R_ENERGIA;
+    case C_CUBO_ROJO: return R_MATERIAL;
+    default: return R_NINGUNO;
+  }
+}
+
+uint8_t estadoDeClase(uint8_t c) {
+  switch (c) {
+    case C_TARJ_VERDE: return T_ESTABLE;
+    case C_TARJ_AMARILLA: return T_ALERTA;
+    case C_TARJ_NARANJA: return T_CRISIS;
+    case C_TARJ_ROJA: return T_CRITICO;
+    case C_TARJ_NEGRA: return T_COLAPSO;
+    default: return T_DESCONOCIDO;
+  }
+}

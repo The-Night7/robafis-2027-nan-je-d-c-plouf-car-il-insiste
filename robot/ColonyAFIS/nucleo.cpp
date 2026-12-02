@@ -1,0 +1,417 @@
+#include "nucleo.h"
+#include "config.h"
+#include "hardware.h"
+#include "mundo.h"
+
+EstadoRobot R;
+volatile bool g_abortar = false;
+Salida OUT;
+
+// Definidos en comandos.cpp / mundo.cpp
+void comandosLeer();
+void telemetriaEnviar();
+void mundoParadaEmergencia();
+
+// ---------------------------------------------------------------------------
+// Salida
+// ---------------------------------------------------------------------------
+size_t Salida::write(uint8_t c) {
+  Serial.write(c);
+  Serial2.write(c);
+  Serial3.write(c);
+  return 1;
+}
+void evento(const __FlashStringHelper* tipo) { OUT.print(F("EV ")); OUT.print(tipo); }
+void finLinea() { OUT.print('\n'); }
+void aviso(const __FlashStringHelper* txt) { evento(F("AVISO")); OUT.print(F(" txt=")); OUT.print(txt); finLinea(); }
+
+// ---------------------------------------------------------------------------
+// Odometría
+// ---------------------------------------------------------------------------
+static long pIzqPrev = 0, pDerPrev = 0;
+static float rumboOffset = 0;
+
+void reiniciarPose(float x, float y, float h) {
+  R.pose = {x, y, h};
+  pIzqPrev = hwPulsosIzq();
+  pDerPrev = hwPulsosDer();
+  rumboOffset = h - hwRumboGiro();
+}
+
+static void odometria() {
+  long pI = hwPulsosIzq(), pD = hwPulsosDer();
+  float dI = (pI - pIzqPrev) * CM_POR_PULSO;
+  float dD = (pD - pDerPrev) * CM_POR_PULSO;
+  pIzqPrev = pI;
+  pDerPrev = pD;
+  float hNuevo = hwGiroPresente() ? hwRumboGiro() + rumboOffset
+                                  : R.pose.h + (dD - dI) / ANCHO_VIA_CM * RAD_TO_DEG;
+  float hMedio = (R.pose.h + hNuevo) * 0.5f * DEG_TO_RAD;
+  float d = (dI + dD) * 0.5f;
+  R.pose.x += d * cos(hMedio);
+  R.pose.y += d * sin(hMedio);
+  R.pose.h = hNuevo;
+}
+
+float difAngulo(float a, float b) {
+  float d = fmod(a - b, 360.0f);
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
+
+// ---------------------------------------------------------------------------
+// Seguridad
+// ---------------------------------------------------------------------------
+static uint32_t ultimoRx = 0;
+void marcarEnlace() { ultimoRx = millis(); }
+
+void paradaEmergencia(const __FlashStringHelper* motivo) {
+  hwParar();
+  hwPinzaPwm(0);
+  g_abortar = true;
+  if (R.modo == M_MARCHA) {
+    R.modo = M_PARADA;
+    mundoParadaEmergencia();   // el árbitro retira el cubo transportado
+  }
+  evento(F("PARADA"));
+  OUT.print(F(" motivo="));
+  OUT.print(motivo);
+  finLinea();
+}
+
+void finEjecucion(const __FlashStringHelper* motivo) {
+  hwParar();
+  hwPinzaPwm(0);
+  g_abortar = true;
+  R.modo = M_FIN;
+  evento(F("FIN"));
+  OUT.print(F(" motivo="));
+  OUT.print(motivo);
+  finLinea();
+}
+
+uint32_t msTranscurridos() { return R.tInicio ? millis() - R.tInicio : 0; }
+uint32_t msRestantes() {
+  uint32_t t = msTranscurridos();
+  return t >= R.duracionMs ? 0 : R.duracionMs - t;
+}
+float distanciaObstaculo() { return hwDistanciaUS(); }
+uint32_t msEnYacimiento() { return R.yacActual >= 0 ? millis() - R.tEntradaYac : 0; }
+
+static uint8_t lineaPrev = 0;
+
+static void vigilarLineas() {
+  uint8_t l = hwLinea();
+  bool flanco = l && !lineaPrev;
+  lineaPrev = l;
+  if (!l) return;
+  const float h = R.pose.h * DEG_TO_RAD;
+  const float sx = R.pose.x + DIST_LINEA_CM * cos(h);
+  const float sy = R.pose.y + DIST_LINEA_CM * sin(h);
+
+  // 1) Línea negra cerca del borde del terreno o de la colonia rival y que no es
+  //    una línea interior conocida: el robot está saliendo -> parada automática.
+  if (cercaDeLimite(sx, sy, 8.0f) && !lineaConocidaCerca(sx, sy, 5.0f)) {
+    paradaEmergencia(F("LINEA_LIMITE"));
+    return;
+  }
+  if (!flanco) return;
+
+  // 2) Recalibración de y con las líneas horizontales conocidas (rumbo casi vertical)
+  const float s = sin(h);
+  if (fabs(s) < 0.87f) return;   // más de 30° de la vertical: no fiable
+  float yLinea = -1;
+  if (fabs(sy - LINEA_COLONIA_Y) < 5.0f) yLinea = LINEA_COLONIA_Y;
+  else if (s > 0 && fabs(sy - YAC_Y0) < 4.0f) {
+    for (uint8_t i = 0; i < N_YAC; i++)
+      if (fabs(sx - YAC_CX[i]) < YAC_LADO / 2 - 1) yLinea = YAC_Y0;
+  }
+  if (yLinea < 0) return;
+  // El primer borde detectado depende del sentido de la marcha
+  const float yBorde = s > 0 ? yLinea - ANCHO_LINEA / 2 : yLinea + ANCHO_LINEA / 2;
+  R.pose.y += 0.8f * (yBorde - sy);
+}
+
+static void vigilarYacimientos() {
+  int8_t y = yacimientoTocado(R.pose);
+  if (y == -2) { paradaEmergencia(F("DOS_YACIMIENTOS")); return; }
+  if (y != R.yacActual) {
+    R.yacActual = y;
+    R.tEntradaYac = millis();
+  }
+  if (y >= 0 && millis() - R.tEntradaYac > YAC_LIMITE_PARADA_MS) paradaEmergencia(F("TIEMPO_YACIMIENTO"));
+}
+
+static void seguridad() {
+  if (R.modo != M_MARCHA || R.escenario == E_PRUEBA) return;
+  if (huellaFueraDeLimites(R.pose, -0.5f)) { paradaEmergencia(F("GEOCERCA")); return; }
+  vigilarLineas();
+  if (R.modo != M_MARCHA) return;
+  vigilarYacimientos();
+  if (R.modo != M_MARCHA) return;
+
+#if VIGILAR_ENLACE
+  bool perdido = millis() - ultimoRx > ENLACE_TIMEOUT_MS;
+  if (perdido != R.pausaEnlace) {
+    R.pausaEnlace = perdido;
+    evento(perdido ? F("ENLACE_PERDIDO") : F("ENLACE_RECUPERADO"));
+    finLinea();
+  }
+#endif
+  if (R.escenario == E_PARTIDA && msRestantes() == 0) finEjecucion(F("TIEMPO"));
+}
+
+// ---------------------------------------------------------------------------
+void nucleoIniciar() {
+  memset(&R, 0, sizeof(R));
+  R.modo = M_REPOSO;
+  R.yacActual = -1;
+  R.zonaObjetivo = -1;
+  R.accion = "REPOSO";
+  R.duracionMs = (uint32_t)DURACION_DEFECTO_S * 1000UL;
+  reiniciarPose(POSE_INICIAL_X, POSE_INICIAL_Y, POSE_INICIAL_RUMBO);
+}
+
+void tick() {
+  comandosLeer();
+  hwActualizar();
+  odometria();
+  seguridad();
+  telemetriaEnviar();
+  if (R.modo != M_MARCHA && R.escenario != E_PRUEBA) hwParar();
+}
+
+// ---------------------------------------------------------------------------
+// Primitivas de movimiento
+// ---------------------------------------------------------------------------
+static bool enPausa() { return R.pausaEnlace && R.modo == M_MARCHA; }
+
+Res esperar(uint32_t ms) {
+  const uint32_t t0 = millis();
+  while (millis() - t0 < ms) {
+    tick();
+    if (g_abortar) return RES_ABORTADO;
+  }
+  return RES_OK;
+}
+
+Res girarA(float rumbo) {
+  uint32_t t0 = millis();
+  uint8_t estables = 0;
+  while (true) {
+    tick();
+    if (g_abortar) { hwParar(); return RES_ABORTADO; }
+    if (enPausa()) { hwParar(); t0 = millis(); continue; }
+    float e = difAngulo(rumbo, R.pose.h);
+    if (fabs(e) < TOLERANCIA_GIRO) {
+      hwParar();
+      if (++estables >= 4) return RES_OK;
+      continue;
+    }
+    estables = 0;
+    if (millis() - t0 > 6000) { hwParar(); aviso(F("giro_timeout")); return RES_OBSTACULO; }
+    int pwm = constrain((int)(KP_GIRO * fabs(e)), PWM_GIRO_MIN, PWM_GIRO_MAX);
+    if (e > 0) hwMotores(-pwm, pwm);   // giro a la izquierda (antihorario)
+    else hwMotores(pwm, -pwm);
+  }
+}
+
+Res avanzar(float cm, int pwmMax, uint8_t flags, bool (*cond)()) {
+  const float rumbo = R.pose.h;
+  const float sentido = cm >= 0 ? 1.0f : -1.0f;
+  const float objetivo = fabs(cm);
+  float recorrido = 0;
+  float xPrev = R.pose.x, yPrev = R.pose.y;
+  int pwm = 0;
+  uint32_t tBloqueo = 0;
+  uint32_t tLimite = millis() + (uint32_t)(objetivo * 400) + 4000;   // > 2.5 cm/s
+  while (true) {
+    tick();
+    if (g_abortar) { hwParar(); return RES_ABORTADO; }
+    recorrido += hypot(R.pose.x - xPrev, R.pose.y - yPrev);
+    xPrev = R.pose.x;
+    yPrev = R.pose.y;
+    if (enPausa()) { hwParar(); pwm = 0; tLimite = millis() + (uint32_t)((objetivo - recorrido) * 400) + 4000; continue; }
+    const float resto = objetivo - recorrido;
+    if (resto <= 0.3f) { hwParar(); return RES_OK; }
+    if (cond && cond()) { hwParar(); return RES_CONDICION; }
+    if (sentido > 0 && !(flags & F_SALIDA) && msEnYacimiento() > YAC_LIMITE_AVANCE_MS) {
+      hwParar();
+      return RES_TIEMPO_YAC;
+    }
+    if (sentido > 0 && !(flags & F_IGNORAR_US) && distanciaObstaculo() < OBSTACULO_CM) {
+      hwParar();
+      pwm = 0;
+      if (!tBloqueo) { tBloqueo = millis(); evento(F("OBSTACULO")); finLinea(); }
+      if (millis() - tBloqueo > OBSTACULO_ESPERA_MS) return RES_OBSTACULO;
+      tLimite = millis() + (uint32_t)(resto * 400) + 4000;
+      continue;
+    }
+    tBloqueo = 0;
+    if (millis() > tLimite) { hwParar(); aviso(F("avance_timeout")); return RES_OBSTACULO; }
+    // rampa de aceleración y frenado progresivo
+    int maxAhora = resto < 8 ? max(PWM_LENTO * 3 / 4, (int)(pwmMax * resto / 8)) : pwmMax;
+    if (pwm < maxAhora) pwm = min(pwm + RAMPA_PWM_POR_CICLO, maxAhora);
+    else pwm = maxAhora;
+    float corr = KP_RUMBO * difAngulo(rumbo, R.pose.h);
+    corr = constrain(corr, -60, 60);
+    int v = (int)(sentido * pwm);
+    hwMotores(v - (int)corr, v + (int)corr);
+  }
+}
+
+Res irA(float x, float y, uint8_t flags) {
+  for (uint8_t i = 0; i < 3; i++) {
+    float dx = x - R.pose.x, dy = y - R.pose.y;
+    float d = hypot(dx, dy);
+    if (d < 1.0f) return RES_OK;
+    Res r = girarA(atan2(dy, dx) * RAD_TO_DEG);
+    if (r != RES_OK) return r;
+    r = avanzar(min(d, 50.0f), PWM_CRUCERO, flags);
+    if (r != RES_OK) return r;
+  }
+  return RES_OK;
+}
+
+// ---------------------------------------------------------------------------
+// Navegación
+// ---------------------------------------------------------------------------
+Res alPasillo() {
+  const float dy = Y_PASILLO - R.pose.y;
+  if (fabs(dy) <= 1.5f) return RES_OK;
+  const float s = sin(R.pose.h * DEG_TO_RAD);
+  if (fabs(s) > 0.5f) {
+    // se deshace el camino en línea recta (adelante o atrás según el rumbo)
+    const float d = dy / s;
+    return avanzar(d, PWM_CRUCERO, d < 0 ? (F_SALIDA | F_IGNORAR_US) : 0);
+  }
+  return irA(R.pose.x, Y_PASILLO);
+}
+
+Res porPasilloA(float x) {
+  Res r = alPasillo();
+  if (r != RES_OK) return r;
+  const float dx = x - R.pose.x;
+  if (fabs(dx) <= 1.5f) return RES_OK;
+  r = girarA(dx > 0 ? 0 : 180);
+  if (r != RES_OK) return r;
+  return avanzar(fabs(dx), PWM_CRUCERO);
+}
+
+// Radio barrido por las partes al suelo durante un giro sobre sí mismo
+static float radioGiro() {
+  float l = max(FRENTE_SUELO_CM, DIST_TRASERA_CM);
+  return sqrt(l * l + MEDIO_ANCHO_CM * MEDIO_ANCHO_CM);
+}
+
+static bool circuloTocaRect(float cx, float cy, float r, float x0, float y0, float x1, float y1) {
+  float dx = cx < x0 ? x0 - cx : (cx > x1 ? cx - x1 : 0);
+  float dy = cy < y0 ? y0 - cy : (cy > y1 ? cy - y1 : 0);
+  return dx * dx + dy * dy < r * r;
+}
+
+// Rectángulo ocupado por los cubos depositados en una zona
+static void rectCubos(uint8_t z, float& x0, float& y0, float& x1, float& y1) {
+  x0 = zonaCX(z) - ZONA_LADO / 2;
+  x1 = zonaCX(z) + ZONA_LADO / 2;
+  y0 = ZONA_Y0;
+  y1 = ZONA_CUBO_Y + 1.5f;
+}
+
+static float costeGiroEn(float x, float y) {
+  const float rg = radioGiro() + 0.5f;
+  float c = 0;
+  uint8_t nYac = 0;
+  for (uint8_t i = 0; i < N_YAC; i++)
+    if (circuloTocaRect(x, y, rg, YAC_CX[i] - YAC_LADO / 2 - 1, YAC_Y0 - 1, YAC_CX[i] + YAC_LADO / 2 + 1, YAC_Y1 + 1)) nYac++;
+  c += nYac >= 2 ? 1000 : nYac * 25;
+  for (uint8_t z = 1; z < N_ZONAS; z++) {
+    if (!M.cubosEnZona[z]) continue;
+    float x0, y0, x1, y1;
+    rectCubos(z, x0, y0, x1, y1);
+    if (circuloTocaRect(x, y, rg, x0, y0, x1, y1)) c += 400;
+  }
+  if (x - rg < ANCHO_LINEA + 1 || x + rg > CAMPO_ANCHO - ANCHO_LINEA - 1) c += 5000;
+  return c;
+}
+
+static float costeTrayecto(float tx, float ty, float ex, float ey, int8_t zonaDestino) {
+  const float h = atan2(ey - ty, ex - tx) * RAD_TO_DEG;
+  const float d = hypot(ex - tx, ey - ty);
+  float c = 0;
+  for (float s = 0; s <= d + 0.01f; s += 2.0f) {
+    const float f = min(s, d) / max(d, 0.01f);
+    Pose p = {tx + (ex - tx) * f, ty + (ey - ty) * f, h};
+    if (huellaFueraDeLimites(p, MARGEN_GEOCERCA_CM)) return 1e6;
+    if (yacimientoTocado(p) != -1) c += 60;
+    for (uint8_t z = 1; z < N_ZONAS; z++) {
+      if (!M.cubosEnZona[z] || z == zonaDestino) continue;
+      float x0, y0, x1, y1;
+      rectCubos(z, x0, y0, x1, y1);
+      if (huellaTocaRect(p, x0, y0, x1, y1)) c += 60;
+    }
+  }
+  return c;
+}
+
+Res acercarA(float px, float py, float adelante, int8_t zonaDestino, float& tx, float& ty) {
+  // Búsqueda del mejor punto de giro en el pasillo
+  float mejorC = 1e9, mejorX = R.pose.x, ex = px, ey = py;
+  for (float x = 15; x <= CAMPO_ANCHO - 15 + 0.01f; x += 2.5f) {
+    const float d = hypot(px - x, py - Y_PASILLO);
+    if (d < adelante + 2) continue;
+    const float ux = (px - x) / d, uy = (py - Y_PASILLO) / d;
+    const float cx = px - adelante * ux, cy = py - adelante * uy;
+    float c = costeGiroEn(x, Y_PASILLO) + costeTrayecto(x, Y_PASILLO, cx, cy, zonaDestino) +
+              fabs(x - R.pose.x) / 6.0f + fabs(atan2(uy, ux) * RAD_TO_DEG + 90) / 20.0f;
+    if (c < mejorC) { mejorC = c; mejorX = x; ex = cx; ey = cy; }
+  }
+  tx = mejorX;
+  ty = Y_PASILLO;
+  if (mejorC >= 1e5) { aviso(F("sin_trayecto_seguro")); return RES_OBSTACULO; }
+  Res r = porPasilloA(tx);
+  if (r != RES_OK) return r;
+  r = girarA(atan2(ey - R.pose.y, ex - R.pose.x) * RAD_TO_DEG);
+  if (r != RES_OK) return r;
+  return avanzar(hypot(ex - R.pose.x, ey - R.pose.y), PWM_LENTO + 25, F_IGNORAR_US);
+}
+
+Res volverA(float tx, float ty) {
+  return avanzar(-hypot(tx - R.pose.x, ty - R.pose.y), PWM_CRUCERO, F_SALIDA | F_IGNORAR_US);
+}
+
+// ---------------------------------------------------------------------------
+// Pinza
+// ---------------------------------------------------------------------------
+static Res moverPinza(bool cerrar) {
+#if PINZA_POR_TIEMPO
+  const uint32_t t0 = millis();
+  while (millis() - t0 < PINZA_MS) {
+    tick();
+    if (g_abortar) { hwPinzaPwm(0); return RES_ABORTADO; }
+    hwPinzaPwm(cerrar ? PINZA_PWM : -PINZA_PWM);
+  }
+#else
+  const long objetivo = cerrar ? PINZA_PULSOS_CIERRE : 0;
+  const uint32_t t0 = millis();
+  uint32_t tMov = millis();
+  long prev = hwPulsosPinza();
+  while (millis() - t0 < PINZA_TIMEOUT_MS) {
+    tick();
+    if (g_abortar) { hwPinzaPwm(0); return RES_ABORTADO; }
+    long p = hwPulsosPinza();
+    long e = objetivo - p;
+    if (labs(e) < 25) break;
+    if (labs(p - prev) > 3) { prev = p; tMov = millis(); }
+    if (millis() - tMov > 250 && millis() - t0 > 300) break;   // bloqueada (cubo agarrado)
+    hwPinzaPwm(e > 0 ? PINZA_PWM : -PINZA_PWM);
+  }
+#endif
+  hwPinzaPwm(cerrar ? PINZA_PWM_SOSTENER : 0);
+  R.pinzaCerrada = cerrar;
+  return RES_OK;
+}
+
+Res pinzaAbrir() { return moverPinza(false); }
+Res pinzaCerrar() { return moverPinza(true); }
