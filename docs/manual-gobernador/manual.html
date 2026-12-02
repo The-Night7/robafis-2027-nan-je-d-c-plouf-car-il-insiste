@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>ColonyAFIS — Manual del gobernador</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --tinta: #16202c; --suave: #566170; --linea: #d9dee5; --fondo: #f3f5f8;
+    --azul: #3757d6; --rojo: #d42f2f; --verde: #2e9e57; --naranja: #e8590c; --ambar: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--tinta); font-size: 8.4pt; line-height: 1.38; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pagina { width: 210mm; height: 297mm; padding: 9mm 10mm 8mm; display: flex; flex-direction: column; gap: 3.2mm; overflow: hidden; page-break-after: always; }
+  .pagina:last-child { page-break-after: auto; }
+  h1 { font-size: 17pt; margin: 0; letter-spacing: -0.3px; }
+  h2 { font-size: 10.5pt; margin: 0 0 1.6mm; display: flex; align-items: center; gap: 2mm; }
+  h2 .n { width: 5.4mm; height: 5.4mm; border-radius: 50%; background: var(--azul); color: #fff; display: grid; place-items: center; font-size: 8.5pt; flex: none; }
+  h3 { font-size: 8.8pt; margin: 0 0 1mm; }
+  p { margin: 0 0 1.2mm; }
+  ul, ol { margin: 0; padding-left: 4.2mm; }
+  li { margin-bottom: 0.7mm; }
+  b { font-weight: 650; }
+  .cab { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.4px solid var(--tinta); padding-bottom: 2mm; }
+  .cab .sub { color: var(--suave); font-size: 8.6pt; }
+  .cab .der { text-align: right; color: var(--suave); font-size: 7.6pt; line-height: 1.45; }
+  .logo { color: var(--azul); }
+  .caja { border: 1px solid var(--linea); border-radius: 2.2mm; padding: 2.6mm 3mm; background: #fff; }
+  .gris { background: var(--fondo); border-color: var(--fondo); }
+  .fila { display: grid; gap: 3mm; }
+  .c2 { grid-template-columns: 1fr 1fr; }
+  .c3 { grid-template-columns: 1fr 1fr 1fr; }
+  .boton { display: inline-block; border-radius: 1.2mm; padding: 0 1.4mm; font-weight: 650; font-size: 7.8pt; white-space: nowrap; border: 1px solid var(--linea); background: #fff; }
+  .boton.prim { background: var(--azul); color: #fff; border-color: var(--azul); }
+  .boton.verde { background: #0f8b8d; color: #fff; border-color: #0f8b8d; }
+  .boton.rojo { background: var(--rojo); color: #fff; border-color: var(--rojo); }
+  .tecla { display: inline-block; border: 1px solid #9aa3ad; border-bottom-width: 2px; border-radius: 1mm; padding: 0 1.2mm; font-size: 7.4pt; font-weight: 600; background: #fff; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 7.3pt; background: var(--fondo); padding: 0 0.8mm; border-radius: 0.8mm; }
+  .captura { display: grid; grid-template-columns: 118mm 1fr; gap: 3mm; align-items: start; }
+  .captura img { width: 100%; border: 1px solid var(--linea); border-radius: 1.6mm; display: block; }
+  .leyenda { list-style: none; padding: 0; margin: 0; }
+  .leyenda li { display: grid; grid-template-columns: 5mm 1fr; gap: 1.6mm; margin-bottom: 1.25mm; }
+  .bola { width: 4.4mm; height: 4.4mm; border-radius: 50%; background: var(--naranja); color: #fff; font-weight: 700; font-size: 7pt; display: grid; place-items: center; }
+  .check li { list-style: none; position: relative; padding-left: 0.6mm; }
+  .check { padding-left: 4.4mm; }
+  .check li::before { content: "☐"; position: absolute; left: -4.4mm; top: -0.3mm; font-size: 9pt; color: var(--suave); }
+  table { width: 100%; border-collapse: collapse; font-size: 7.9pt; }
+  th { text-align: left; font-size: 7pt; text-transform: uppercase; letter-spacing: 0.3px; color: var(--suave); font-weight: 650; padding: 0 1.6mm 1mm 0; border-bottom: 1.4px solid var(--tinta); }
+  td { padding: 0.75mm 1.6mm 0.75mm 0; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .ordenes { display: grid; grid-template-columns: 1.15fr 1fr 1fr 0.95fr; gap: 2.4mm; }
+  .orden { border-radius: 2.2mm; padding: 2mm 2.4mm; font-size: 8pt; border: 1px solid var(--linea); }
+  .orden h3 { margin-bottom: 1mm; }
+  .orden.rojo { background: #fdeaea; border-color: #f3b6b6; }
+  .orden.rojo h3 { color: var(--rojo); }
+  .orden.azul { background: #eceffc; border-color: #c4cdf3; }
+  .orden.azul h3 { color: var(--azul); }
+  .regla { border-left: 3px solid var(--naranja); background: #fff4ec; padding: 2mm 2.6mm; border-radius: 0 2mm 2mm 0; }
+  .ok { color: var(--verde); font-weight: 650; }
+  .alerta { color: var(--rojo); font-weight: 650; }
+  .pie { margin-top: auto; display: flex; justify-content: space-between; color: var(--suave); font-size: 7pt; border-top: 1px solid var(--linea); padding-top: 1.6mm; }
+  .estrategias td:first-child { white-space: nowrap; font-weight: 650; }
+  .codigo { font-family: "DejaVu Sans Mono", monospace; font-size: 7.2pt; font-weight: 600; white-space: nowrap; }
+  .pasos { counter-reset: p; list-style: none; padding: 0; }
+  .pasos > li { counter-increment: p; position: relative; padding-left: 5.6mm; margin-bottom: 1.3mm; }
+  .pasos > li::before { content: counter(p); position: absolute; left: 0; top: 0.1mm; width: 4.2mm; height: 4.2mm; border-radius: 50%; background: var(--tinta); color: #fff; font-size: 6.8pt; font-weight: 700; display: grid; place-items: center; }
+</style>
+</head>
+<body>
+
+<!-- ============================== RECTO ============================== -->
+<section class="pagina">
+  <header class="cab">
+    <div>
+      <h1><span class="logo">⬢</span> ColonyAFIS — Manual del gobernador</h1>
+      <div class="sub">Puesto del gobernador: preparar, lanzar, supervisar y detener el robot recolector</div>
+    </div>
+    <div class="der">ROBAFIS 2026 · CDC v1.3 / FAQ v2<br />Interfaz y firmware v1.0</div>
+  </header>
+
+  <div class="fila c2">
+    <div class="caja">
+      <h2><span class="n">1</span>Antes del partido</h2>
+      <ul class="check">
+        <li><b>Pilas</b> cargadas (6 × AA). El robot se enciende con el interruptor de la MegaPi.</li>
+        <li><b>Robot en su marca</b>: entero dentro de nuestra colonia, <b>sin tocar la línea</b>, centrado en la zona Granja y mirando hacia los yacimientos (usar la plantilla).</li>
+        <li><b>Interfaz</b> abierta en <b>Chrome o Edge</b> (no Firefox) en el PC del gobernador.</li>
+        <li><b>Conexión</b> (zona <span class="bola" style="display:inline-grid">1</span>): <span class="boton">USB / Bluetooth (serie)</span> y elegir el puerto, o <span class="boton">Bluetooth BLE</span> y elegir el robot.</li>
+        <li>La pastilla de conexión está <span class="ok">en verde</span> y el estado del robot es <b>EN REPOSO</b>.</li>
+        <li>El diario indica «giroscopio OK, sensor de color OK». Si no, avisar al mantenedor.</li>
+      </ul>
+    </div>
+    <div class="caja">
+      <h2><span class="n">2</span>Preparación (zona <span class="bola">2</span>)</h2>
+      <p>Con la información que da el árbitro antes de la manga:</p>
+      <ul>
+        <li><b>Duración anunciada</b> (6 a 12 min).</li>
+        <li><b>Estabilidad inicial comunicada</b>: marcar la casilla y escribir el valor solo si el árbitro la da.</li>
+        <li><b>Tipo de los yacimientos</b> (izquierdo / central / derecho, vistos desde nuestra colonia), solo si se conoce. Si no, dejar <b>¿?</b>: el robot los descubre solo.</li>
+        <li><b>Estrategia</b> (ver tabla).</li>
+      </ul>
+      <p style="margin-top:1.2mm"><span class="boton">Enviar configuración</span> permite comprobarla antes: el diario muestra «Configuración aceptada».</p>
+    </div>
+  </div>
+
+  <div class="captura">
+    <img src="captura-interfaz.png" alt="Pestaña Partido de la interfaz del gobernador con las zonas numeradas" />
+    <ol class="leyenda">
+      <li><span class="bola">1</span><span><b>Conexión</b>: verde = el robot envía datos; rojo = «Sin datos del robot».</span></li>
+      <li><span class="bola">2</span><span><b>Preparación y lanzamiento</b>. Se bloquea en cuanto empieza el partido.</span></li>
+      <li><span class="bola">3</span><span><b>Mando</b>: parada de emergencia, reanudaciones, fin.</span></li>
+      <li><span class="bola">4</span><span><b>Tiempo restante</b>, estado del robot (EN REPOSO, EN MARCHA, PARADA, TERMINADO) y <b>prosperidad</b> actual.</span></li>
+      <li><span class="bola">5</span><span><b>Estado del territorio</b> conocido por el robot y estabilidad estimada.</span></li>
+      <li><span class="bola">6</span><span><b>Mapa</b>: posición estimada, recorrido, tipos de yacimiento descubiertos, cubos depositados, tarjeta leída.</span></li>
+      <li><span class="bola">7</span><span><b>Robot</b>: acción, recurso detectado y transportado, <b>pinza</b> (abierta / sujeta un cubo…), <b>brazo</b>, zona objetivo.</span></li>
+      <li><span class="bola">8</span><span><b>Colonia</b>: infraestructuras construidas, cubos en curso, puntos.</span></li>
+      <li><span class="bola">9</span><span><b>Bonificaciones</b> ya conseguidas (● = obtenida).</span></li>
+      <li><span class="bola">10</span><span><b>Diario</b> con la hora del partido. <span class="boton">Exportar CSV</span> al final.</span></li>
+    </ol>
+  </div>
+
+  <div class="fila c2">
+    <div class="caja">
+      <h2><span class="n">3</span>Lanzar</h2>
+      <ol class="pasos">
+        <li>El árbitro coloca la tarjeta de estado y los cubos y <b>anuncia el inicio</b>.</li>
+        <li>Pulsar <span class="boton prim">▶ Iniciar partida</span> (o <span class="boton verde">▶ Auto-test</span>). Nadie toca el robot.</li>
+        <li>La interfaz reenvía la configuración visible. El robot <b>calibra su giroscopio</b> y lleva <b>pinza y brazo a sus topes</b> (~3 s), y después arranca solo.</li>
+        <li>El estado pasa a <span class="ok">EN MARCHA</span>: lanzamiento sin intervención física = <b>+1 punto</b>.</li>
+      </ol>
+    </div>
+    <div class="caja">
+      <h2><span class="n">4</span>Elegir la estrategia</h2>
+      <table class="estrategias">
+        <tr><th>Estrategia</th><th>Cuándo usarla</th></tr>
+        <tr><td>Equilibrada</td><td>Por defecto. Industrias mientras el territorio aguanta, luego hábitats y granjas.</td></tr>
+        <tr><td>Agresiva</td><td>Estabilidad inicial alta y rival poco destructivo: más industrias.</td></tr>
+        <tr><td>Ecológica</td><td>Estabilidad baja o rival muy destructivo: granjas y reciclaje, protege el valor de lo construido.</td></tr>
+        <tr><td>Segura</td><td>Robot poco fiable o tiempo corto: solo hábitats y granjas.</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="pie"><span>ColonyAFIS · Manual del gobernador · cara 1/2 — Preparación y lanzamiento</span><span>Al dorso: durante el partido, paradas, auto-test, problemas →</span></div>
+</section>
+
+<!-- ============================== VERSO ============================== -->
+<section class="pagina">
+  <header class="cab">
+    <div>
+      <h1><span class="logo">⬢</span> Durante el partido</h1>
+      <div class="sub">Tras el inicio, solo estas 4 órdenes (CDC §3.1). El cronómetro <b>no</b> se detiene (FAQ 26).</div>
+    </div>
+    <div class="der">Parada en menos de 3 s<br />Reanudación siempre explícita</div>
+  </header>
+
+  <div class="ordenes">
+    <div class="orden rojo">
+      <h3>Parada de emergencia</h3>
+      <p><span class="boton rojo">PARADA DE EMERGENCIA</span>, <span class="tecla">Esc</span> o <span class="tecla">Espacio</span>.</p>
+      <p>Parada inmediata. <b>Obligatoria antes de tocar el robot</b> (si no: −3 puntos). Un cubo en la pinza lo retira el árbitro.</p>
+    </div>
+    <div class="orden azul">
+      <h3>Reanudar en el sitio</h3>
+      <p><span class="boton prim">Reanudar en el sitio</span></p>
+      <p>El robot <b>no se ha movido</b> (p. ej. pilas cambiadas sin desplazarlo).</p>
+    </div>
+    <div class="orden azul">
+      <h3>Reanudar desde la colonia</h3>
+      <p><span class="boton">Reanudar desde la colonia</span></p>
+      <p>El mantenedor ha <b>recolocado el robot en su marca</b> (plantilla). El robot reinicia su posición.</p>
+    </div>
+    <div class="orden">
+      <h3>Fin de la ejecución</h3>
+      <p><span class="boton">■ Fin de la ejecución</span></p>
+      <p>Al final de la manga o del auto-test.</p>
+    </div>
+  </div>
+
+  <div class="caja">
+    <h2><span class="n">5</span>Qué hacer si…</h2>
+    <table>
+      <tr><th style="width:36%">Situación</th><th style="width:22%">Gobernador</th><th>Después</th></tr>
+      <tr><td>Los robots <b>se tocan</b>, va a chocar o <b>sale del terreno</b></td><td>PARADA</td><td>El mantenedor lo recoloca en la marca → <b>Reanudar desde la colonia</b>.</td></tr>
+      <tr><td>El robot <b>se para solo</b> (diario en rojo, tabla 6)</td><td>Nada: ya está parado</td><td>Ídem: recolocar → <b>Reanudar desde la colonia</b>.</td></tr>
+      <tr><td><b>Pilas</b> bajas o reparación</td><td>PARADA <b>antes</b></td><td>Cambio de pilas (tiempo corriendo) → reanudar en el sitio o desde la colonia según dónde quede.</td></tr>
+      <tr><td><b>Cambio de estado</b> anunciado por el árbitro</td><td>Nada</td><td>El mantenedor cambia la tarjeta. El robot la lee solo cuando pasa por la zona de observación.</td></tr>
+      <tr><td>«<b>Enlace perdido</b>» (Bluetooth)</td><td>Acercarse / reconectar</td><td>El robot se pone en pausa a los 3 s y <b>sigue solo</b> en cuanto vuelve el enlace (FAQ 18).</td></tr>
+    </table>
+  </div>
+
+  <div class="fila c2">
+    <div class="caja">
+      <h2><span class="n">6</span>Paradas automáticas del robot</h2>
+      <table>
+        <tr><th style="width:42%">Motivo en el diario</th><th>Significado</th></tr>
+        <tr><td class="codigo">LINEA_LIMITE · GEOCERCA</td><td>Llegaba al borde del terreno o a la colonia rival.</td></tr>
+        <tr><td class="codigo">LINEA_INESPERADA</td><td>Ve una línea donde no debería: posición perdida.</td></tr>
+        <tr><td class="codigo">TIEMPO_YACIMIENTO</td><td>Casi 20 s dentro de un yacimiento.</td></tr>
+        <tr><td class="codigo">DOS_YACIMIENTOS</td><td>Tocaba dos yacimientos a la vez.</td></tr>
+      </table>
+      <p style="margin-top:1.4mm">En todos los casos: <b>recolocar en la marca → Reanudar desde la colonia</b>.</p>
+    </div>
+    <div class="caja">
+      <h2><span class="n">7</span>Mensajes informativos (sin acción)</h2>
+      <table>
+        <tr><th style="width:42%">Mensaje</th><th>Significado</th></tr>
+        <tr><td>Obstáculo delante</td><td>Espera 4 s y luego cambia de plan.</td></tr>
+        <tr><td>Yacimiento ocupado / vacío</td><td>Va a otro o espera la reposición.</td></tr>
+        <tr><td>✔ Cubo detectado en la pinza</td><td>Captura confirmada por la pinza.</td></tr>
+        <tr><td class="alerta">⚠ Cubo perdido</td><td>El cubo cayó en el trayecto; el robot vuelve a por otro.</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="fila c2">
+    <div class="caja gris">
+      <h2><span class="n">8</span>Escenario «Auto-test» (Audit 2, &lt; 2 min)</h2>
+      <ol class="pasos">
+        <li>Estabilidad 100, <b>tarjeta verde</b>, un <b>cubo azul (agua)</b> en el yacimiento <b>central</b>, robot en su marca.</li>
+        <li>El árbitro da la salida → <span class="boton verde">▶ Auto-test</span>.</li>
+        <li>El robot coge el agua, la deja en el <b>Hábitat</b> y el diario muestra <span class="ok">«Auto-test TERMINADO con éxito (xx s)»</span>.</li>
+        <li><span class="boton">■ Fin de la ejecución</span>.</li>
+      </ol>
+    </div>
+    <div class="caja gris">
+      <h2><span class="n">9</span>Problemas frecuentes</h2>
+      <ul>
+        <li><b>«Sin datos del robot»</b>: robot encendido? firmware cargado? <b>Monitor serie de Arduino cerrado</b>? Para Bluetooth, módulo bien enchufado.</li>
+        <li><b>Puerto denegado (Linux)</b>: <code>sudo chmod a+rw /dev/ttyUSB0</code> (o <code>/dev/rfcomm0</code>).</li>
+        <li><b>BLE no aparece (Linux)</b>: activar <code>chrome://flags</code> → <i>Experimental Web Platform features</i>.</li>
+        <li><b>Pinza o brazo «desconocido»</b>: normal tras encender; se referencian solos al iniciar.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="regla"><b>10 · Al final:</b> el robot se para solo al acabar el tiempo; pulsar <span class="boton">■ Fin de la ejecución</span>, comprobar las bonificaciones (zona <span class="bola" style="display:inline-grid">9</span>: +1 lanzamiento, +2 recogida, +2 depósito, +2 construcción, +2 estado) y <span class="boton">Exportar CSV</span> el diario para el dossier de V&amp;V.</div>
+
+  <div class="pie"><span>ColonyAFIS · Manual del gobernador · cara 2/2 — Partido, paradas, auto-test</span><span>Tecla de emergencia: Esc / Espacio</span></div>
+</section>
+
+</body>
+</html>

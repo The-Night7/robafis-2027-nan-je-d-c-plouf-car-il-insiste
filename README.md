@@ -7,6 +7,7 @@ Sistema completo para el concurso ROBAFIS 2026 (CDC v1.3, FAQ v2):
 | `robot/` | Firmware del robot recolector (mBot Ultimate 2.0, placa **MegaPi**), C++/Arduino |
 | `interfaz/` | Interfaz del gobernador (TypeScript + Vite, se abre en Chrome/Edge) |
 | `consignas/` | Documentos oficiales (CDC, reglamento, FAQ, plantilla del dossier) |
+| `docs/manual-gobernador/` | Manual del gobernador (A4 recto-verso, PDF para el Audit 2) y su fuente |
 
 ---
 
