@@ -110,6 +110,14 @@ bool lineaConocidaCerca(float x, float y, float t) {
   return false;
 }
 
+bool enZonaConObjetos(float x, float y) {
+  for (uint8_t i = 0; i < N_YAC; i++)
+    if (puntoEnYacimiento(i, x, y, 1.0f)) return true;
+  for (uint8_t z = 0; z < N_ZONAS; z++)
+    if (fabs(x - zonaCX(z)) <= ZONA_LADO / 2 + 1 && fabs(y - ZONA_CY) <= ZONA_LADO / 2 + 1) return true;
+  return false;
+}
+
 bool cercaDeLimite(float x, float y, float d) {
   return x < d || x > CAMPO_ANCHO - d || y < d || y > LINEA_RIVAL_Y - d;
 }

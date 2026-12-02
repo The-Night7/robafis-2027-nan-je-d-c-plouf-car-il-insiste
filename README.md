@@ -50,28 +50,31 @@ Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre l
 `ColonyAFIS` entera, con su subcarpeta `src`), placa **Arduino Mega or Mega 2560**, procesador
 **ATmega2560**, y *Subir*.
 
-### Puesta a punto (una vez, en este orden)
+### Puesta a punto (sin recompilar)
 
-1. **Sentidos de los motores**: pestaña *Mantenimiento* → «Avanzar 20 cm». Si el robot gira o
-   retrocede, cambiar `SENTIDO_MOTOR_*` / `SENTIDO_COD_*`.
-2. **Giroscopio**: «Girar 90°» debe girar a la izquierda. Si no, `SIGNO_GIROSCOPIO -1`.
-3. **Distancia**: «Avanzar 100 cm», medir la distancia real *d* y poner
-   `CM_POR_PULSO = CM_POR_PULSO × d / 100`.
-4. **Pinza**: «Abrir» / «Cerrar». Ajustar `PINZA_PULSOS_CIERRE` y `SENTIDO_PINZA`
-   (o `PINZA_POR_TIEMPO 1` si no hay codificador).
-   **Brazo**: encender el robot con el brazo ARRIBA (posición de referencia), luego
-   «Bajar» / «Subir». Ajustar `SENTIDO_BRAZO` y `BRAZO_PULSOS_BAJAR`; si el brazo cae solo,
-   `BRAZO_PWM_SOSTENER` (p. ej. 40).
-5. **Geometría**: medir desde el centro de giro las distancias `FRENTE_SUELO_CM`,
-   `DIST_TRASERA_CM`, `MEDIO_ANCHO_CM`, `DIST_CUBO_CM`, `DIST_COLOR_CM`, `DIST_LINEA_CM`.
-   Toda la navegación (puntos de giro, aproximaciones, geocerca) se calcula a partir de ellas.
-6. **Colores**: poner el sensor sobre cada muestra (suelo gris, suelo blanco, línea negra,
-   los 3 cubos y las 5 tarjetas) y pulsar el botón correspondiente. Se guarda en la EEPROM.
-   Repetir en el terreno de Toulouse durante los tests operacionales (art. 7.5).
-7. **Marca de salida**: el robot arranca en `POSE_INICIAL_*` (por defecto x = 65 cm,
-   y = 20 cm, mirando hacia los yacimientos, es decir centrado en la zona Granja). Hacer una
-   marca/plantilla para que el mantenedor lo coloque siempre igual. Vale para la colonia A y la B:
-   el terreno es simétrico.
+Todos los ajustes (puertos, sentidos de los motores, codificadores, giroscopio, distancia, pinza,
+brazo, medidas, colores) se hacen desde la interfaz, pestaña **«Puesta a punto»**, y se guardan
+en la EEPROM del robot. `config.h` solo contiene los valores por defecto.
+
+1. **Encender el robot con el brazo ARRIBA y la pinza abierta** (posiciones de referencia).
+2. **Asistente, pasos 1-4**: cada motor se mueve medio segundo y se responde a la pregunta
+   (avanzó / retrocedió, se cerró / se abrió, bajó / subió, «se movió otra cosa» para corregir
+   los puertos). El sentido del motor y el del codificador se corrigen solos.
+3. **Paso 5, giroscopio**: el robot gira un poco y corrige solo el signo. **El giroscopio es
+   imprescindible para los partidos**: sin él la posición deriva en cada giro (comprobado en la
+   simulación: el auto-test funciona, un partido completo no).
+4. **Paso 6, distancia**: «Avanzar 50 cm», medir con una regla, escribir el valor, «Aplicar».
+5. **Pasos 8-9**: llevar la pinza y el brazo a sus posiciones con los botones finos y guardar
+   «cerrada sin cubo», «cerrada con cubo» y «brazo abajo». El robot detecta que ha cogido un cubo
+   cuando la pinza se bloquea entre esas dos posiciones.
+6. **Medidas del robot** (cm, desde el centro entre las orugas): frente y detrás de las orugas,
+   mitad de la anchura, centro del cubo en la pinza, punto que ve el sensor de color, sigue-líneas,
+   mitad de la abertura de la pinza. Navegación, giros y seguridad se calculan con ellas.
+7. **Colores**: brazo abajo, sensor sobre cada muestra, pulsar la clase. Comprobar con
+   «Sensores en vivo». Repetir en el terreno de Toulouse durante los tests operacionales.
+8. **Plantilla de salida**: el robot arranca en x = 65 cm, y = 20 cm (modificable), mirando hacia
+   los yacimientos. Hacer una plantilla de cartón para que el mantenedor lo coloque siempre igual:
+   un error de 2° al colocarlo se convierte en varios cm al final del partido.
 
 ### Cómo funciona
 
@@ -84,8 +87,14 @@ Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre l
   depositados, que se colocan en la parte baja de la zona), y desde allí el robot va en línea recta
   (a veces en diagonal) a su destino y vuelve marcha atrás por el mismo camino.
 - **Recogida**: aproximación vertical al yacimiento, comprobación de que el otro robot no está
-  dentro (ultrasonido), barrido lento en hasta 3 carriles buscando el color del cubo, cierre de la
-  pinza, identificación y salida. Se informa: detectado / recogido.
+  dentro (ultrasonido), pasada con la pinza abierta y bajada (un cubo que entra entre las
+  mandíbulas es empujado por el fondo de la U), cierre al ver el color o al fondo del yacimiento.
+  Si la pinza se bloquea antes del final, hay cubo: se identifica con el sensor de color. Si no,
+  siguiente carril (calculados a partir de la abertura de la pinza). La pinza solo se cierra si el
+  robot toca el yacimiento (CDC: hay que estar dentro para coger).
+- **Deriva del giroscopio**: cada vez que el robot está parado se mide la deriva y se resta.
+- **Tarjeta de estado**: hasta 3 lecturas en posiciones distintas; un cambio de 2 estados o más
+  respecto a la estimación (o un colapso) debe confirmarse con una segunda lectura.
 - **Estrategia** (`mundo.cpp`): el robot estima la estabilidad (sus propias acciones + una
   degradación atribuida al rival, corregida cada vez que lee la tarjeta). Para cada
   infraestructura calcula el **valor marginal al final del partido** (incluido el efecto sobre el
@@ -99,6 +108,8 @@ Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre l
 | Parada < 3 s (§3.4) | Todas las primitivas llaman a `tick()` cada ciclo: parada en < 20 ms |
 | Espera de una orden explícita de reanudación (§3.4, FAQ 17) | Modo `PARADA`, solo sale con `REANUDAR` |
 | Parada automática al salir del terreno (§3.1, FAQ 25) | Línea negra detectada cerca del borde que no es una línea conocida, o huella estimada sobre el borde |
+| Robot perdido | Línea negra donde el mapa no espera ninguna → parada (`LINEA_INESPERADA`) |
+| Coger solo dentro del yacimiento (§3.1) | La pinza solo se cierra si la huella del robot toca el yacimiento |
 | No entrar en la colonia rival | Geocerca (huella del robot) + detección de línea |
 | Máx. 20 s en un yacimiento | Salida forzada a los 14 s, parada automática a los 19 s |
 | Un solo yacimiento a la vez | Cálculo exacto de la huella; parada si toca dos |
@@ -107,6 +118,32 @@ Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre l
 | Pérdida del Bluetooth (FAQ 18) | Pausa de seguridad tras 3 s sin mensajes, reanudación automática |
 | Solo parada/reanudación tras el inicio (§3.1) | El robot rechaza cualquier otra orden durante la ejecución |
 | Cubo transportado retirado por el árbitro (§3.1, FAQ 5) | El modelo del mundo lo olvida en cada parada |
+
+### Simulación (firmware real + física + árbitro)
+
+`robot/simulacion/` compila el **firmware real, sin modificar**, para el PC, con un terreno
+simulado: orugas con zona muerta y deslizamiento, codificadores con 2 % de error de calibración,
+giroscopio con deriva, sigue-líneas, sensor de color, pinza en U y brazo con topes, cubos colocados
+al azar y repuestos según el estado, degradación del rival y un **árbitro** que comprueba las reglas
+del CDC con la posición REAL del robot (salidas, colonia rival, dos yacimientos, 20 s, coger fuera
+del yacimiento). Los PING del gobernador se envían en paralelo, como la interfaz.
+
+```bash
+cd robot/simulacion
+```
+
+```bash
+./simular.sh autotest 3
+```
+
+```bash
+./simular.sh partida 12
+```
+
+El segundo argumento es la semilla (posición de los cubos). Resultados actuales: 10/10 auto-tests
+correctos (17-42 s, límite 120 s) y 5/5 partidos de 6 min sin ninguna infracción, con 2 a 4
+infraestructuras. `SIM_TRAZA=1` muestra toda la telemetría y `SIM_SIN_GIRO=1` simula un robot
+sin giroscopio.
 
 ---
 
@@ -137,6 +174,9 @@ genera `interfaz/dist/`, utilizable sin conexión a internet el día del concurs
 - **Supervisión**: cronómetro, estado del territorio y estabilidad estimada, mapa en vivo, recurso
   detectado/transportado, zona objetivo, infraestructuras, prosperidad, bonificaciones obtenidas.
 - **Diario** exportable en CSV (útil para el dossier de V&V).
+- **Puesta a punto**: sensores en vivo, asistente paso a paso, medidas, colores, todos los
+  parámetros y terminal (ver sección 1).
+- Si la conexión se abre pero el robot no envía datos, la interfaz muestra qué comprobar.
 
 ---
 
@@ -150,6 +190,8 @@ INICIO PARTIDA | INICIO AUTOTEST
 PARADA | REANUDAR | REANUDAR COLONIA | FIN       (únicas órdenes durante la ejecución)
 PING                                             (latido cada 500 ms)
 ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
+PARAM | PARAM nombre=valor ... | PARAM_DEFECTO   (ajustes guardados en la EEPROM)
+SENSORES 1|0 | MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms> | CERO PINZA|BRAZO | AUTO GIRO
 PRUEBA AVANZAR <cm> | PRUEBA GIRAR <°> | PRUEBA PINZA ABRIR|CERRAR | PRUEBA GIROSCOPIO
 ```
 

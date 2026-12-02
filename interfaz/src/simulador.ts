@@ -31,6 +31,21 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   let tarjetaLeida = false;
 
   const emitir = (l: string) => setTimeout(() => alRecibir(l), 5);
+  // Parámetros (los mismos nombres que el firmware)
+  const param: Record<string, number> = {
+    slotIzq: 2, slotDer: 3, slotPinza: 4, slotBrazo: 1, sentIzq: -1, sentDer: 1, codIzq: -1, codDer: 1,
+    sentPinza: 1, codPinza: 1, sentBrazo: 1, codBrazo: 1, signoGiro: 1, cmPorPulso: 0.027, anchoVia: 17,
+    frenteSuelo: 11, trasera: 10, medioAncho: 10.5, distCubo: 15, distColor: 15, distLinea: 8,
+    poseX: 65, poseY: 20, yPasillo: 29, pwmCrucero: 170, pwmLento: 95, pwmBusqueda: 120,
+    pinzaPulsos: 900, pinzaSostener: 45, usarBrazo: 1, brazoPulsos: 600, brazoSostener: 0, tarjetaBrazo: 1,
+    pinzaCubo: 560, pinzaMedioAncho: 4, pinzaProfundidad: 3,
+  };
+  const enc: Record<string, number> = { IZQ: 0, DER: 0, PINZA: 0, BRAZO: 0 };
+  let flujo = false;
+  const listarParam = () => {
+    Object.entries(param).forEach(([k, v]) => emitir(`EV PARAM ${k}=${v}`));
+    emitir(`EV PARAM_FIN n=${Object.keys(param).length}`);
+  };
   const ev = (l: string) => emitir("EV " + l);
   const ahoraS = () => (t0 ? (performance.now() - t0 - tPausado) / 1000 : 0);
   const estado = () => estadoDeEstabilidad(est);
@@ -125,6 +140,11 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
     emitir(`TEL t=${t} r=${r} m=${modo} p=0 x=${x.toFixed(1)} y=${y.toFixed(1)} h=${Math.round((h + 360) % 360)} est=${Math.round(est)} te=${tarjetaLeida || escenario === "AUTOTEST" ? estado() : "DESCONOCIDO"} c=${carga} z=${zona} a=${accion} yac=${conocidos} inf=${inf.join(",")} dep=${dep.map((d) => d.join(".")).join("/")} pts=${pts} us=${modo === "MARCHA" ? 60 : 999} lin=0 ty=0 pz=${carga !== "NINGUNO" ? 1 : 0}`);
   }, 400);
 
+  const sensores = setInterval(() => {
+    if (!flujo || modo === "MARCHA") return;
+    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=420 cg=470 cb=400 cc=1300 cl=SUELO_GRIS`);
+  }, 200);
+
   setTimeout(() => ev("HOLA robot=SIMULADOR version=1.0 giro=1 color=1"), 200);
 
   function procesar(linea: string) {
@@ -182,7 +202,34 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
       case "REFS":
         return ev("REF clase=SUELO_GRIS r=420 g=470 b=400 c=1300");
       case "PRUEBA":
+        if (resto[0]?.toUpperCase() === "AVANZAR") return ev(`PRUEBA avanzar_cm=${resto[1]} pulsos_izq=1850 pulsos_der=1852 res=0`);
         return ev(`PRUEBA ${arg.replace(/\s+/g, "=")} res=0`);
+      case "PARAM":
+        for (const tok of resto) {
+          const [k, v] = tok.split("=");
+          if (!(k in param)) return ev(`PARAM_ERR nombre=${k}`);
+          param[k] = Number(v);
+        }
+        if (resto.length) ev(`PARAM_OK n=${resto.length}`);
+        return listarParam();
+      case "PARAM_DEFECTO":
+        ev("PARAM_OK txt=valores_por_defecto");
+        return listarParam();
+      case "SENSORES":
+        flujo = resto[0] === "1";
+        return;
+      case "MOVER": {
+        const m = (resto[0] ?? "").toUpperCase();
+        const pwm = Number(resto[1] ?? 0), ms = Number(resto[2] ?? 300);
+        const pulsos = Math.round((pwm / 255) * ms * (m === "IZQ" || m === "DER" ? 3.5 : 2));
+        enc[m] = Math.max(m === "PINZA" || m === "BRAZO" ? 0 : -1e9, (enc[m] ?? 0) + pulsos);
+        return setTimeout(() => ev(`MOVIDO motor=${m} pwm=${pwm} pulsos=${pulsos} posicion=${enc[m]} giro=0.0`), ms);
+      }
+      case "CERO":
+        enc[(resto[0] ?? "").toUpperCase()] = 0;
+        return ev("CERO_OK");
+      case "AUTO":
+        return setTimeout(() => ev(`GIRO_AUTO giroscopio=1 delta=31.5 signo=${param.signoGiro} cambiado=0 fiable=1`), 900);
       default:
         return ev("ERROR txt=orden_desconocida");
     }
@@ -191,6 +238,6 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   return {
     nombre: "Robot simulado",
     async enviar(linea: string) { procesar(linea); },
-    async cerrar() { clearInterval(reloj); clearInterval(telemetria); },
+    async cerrar() { clearInterval(reloj); clearInterval(telemetria); clearInterval(sensores); },
   };
 }

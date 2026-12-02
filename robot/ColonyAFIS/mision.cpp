@@ -45,14 +45,61 @@ static Res salirDeYacimiento() {
   const float frente = R.pose.y + FRENTE_SUELO_CM;
   const float objetivo = YAC_Y0 - ANCHO_LINEA - 2.5f;
   Res r = RES_OK;
-  if (frente > objetivo) r = avanzar(-(frente - objetivo), PWM_LENTO, F_SALIDA | F_IGNORAR_US);
+  if (frente > objetivo) r = avanzar(-(frente - objetivo), PWM_CRUCERO, F_SALIDA | F_IGNORAR_US);
   return r;
 }
 
 // ---------------------------------------------------------------------------
+// Desfases laterales de los carriles: 0, -p, +p, -2p, +2p... hasta cubrir el
+// yacimiento entero (centros de cubo posibles: ±8.75 cm)
+static uint8_t calcularCarriles(float c[5]) {
+  const float paso = max(2.0f, 2 * PINZA_MEDIO_ANCHO - 0.5f);
+  uint8_t n = 0;
+  c[n++] = 0;
+  for (float d = paso; n < 5; d += paso) {
+    c[n++] = -min(d, 8.75f - PINZA_MEDIO_ANCHO + 1.0f);
+    c[n++] = min(d, 8.75f - PINZA_MEDIO_ANCHO + 1.0f);
+    if (d + PINZA_MEDIO_ANCHO >= 8.75f) break;
+  }
+  return n;
+}
+
+// Identifica el cubo que hay en la pinza y decide si se queda con él
+static Res identificarYDecidir(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
+  uint8_t clase = leerClase(MASCARA_YACIMIENTO, 4);
+  uint8_t tipo = recursoDeClase(clase);
+  if (tipo == R_NINGUNO) tipo = recursoDeClase(claseVista);
+  evento(F("DETECTADO"));
+  OUT.print(F(" tipo="));
+  OUT.print(nombreRecurso(tipo));
+  OUT.print(F(" yac="));
+  OUT.print(yac);
+  finLinea();
+  mundoTipoYac(yac, tipo);
+  Res r;
+  if (tipo < N_RECURSOS && (aceptar & (1u << tipo))) {
+    r = brazoSubir();          // transporte con el cubo levantado
+    if (r != RES_OK) return r;
+    r = salirDeYacimiento();
+    if (r != RES_OK) return r;
+    recogido = tipo;
+    mundoRecogido(tipo, yac);   // el cubo ha salido del yacimiento
+    return RES_OK;
+  }
+  // Cubo no útil (o color ilegible): se deja donde está
+  r = pinzaAbrir();
+  if (r == RES_OK) r = brazoSubir();
+  if (r == RES_OK) r = salirDeYacimiento();
+  return r == RES_OK ? RES_RECHAZADO : r;
+}
+
+// ---------------------------------------------------------------------------
 // Recoger un cubo en el yacimiento "yac"
+//   Búsqueda: en cada carril, la pinza abierta y bajada avanza por pasos y se
+//   cierra en cada paso. Si se bloquea antes del final (codificador), hay un
+//   cubo dentro: el sensor de color lo identifica. El sensor de color vigila
+//   además durante el avance para cerrar en cuanto ve un cubo.
 //   aceptar: máscara de recursos aceptables (bit = Recurso)
-//   recogido: recurso finalmente transportado (R_NINGUNO si nada)
 // ---------------------------------------------------------------------------
 Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
   recogido = R_NINGUNO;
@@ -64,83 +111,77 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
   OUT.print(yac);
   finLinea();
 
-  for (uint8_t carril = 0; carril < N_CARRILES; carril++) {
-    const float x = YAC_CX[yac] + CARRILES_CM[carril];
-    // 1) Posicionarse en el pasillo frente al carril, mirando hacia el yacimiento
-    r = porPasilloA(x);
-    if (r != RES_OK) return r;
+  float carriles[5];
+  const uint8_t nCarriles = calcularCarriles(carriles);
+  // punto más profundo para el centro de la pinza (cubo totalmente dentro)
+  const float gUltima = YAC_Y1 - 1.25f;
+  const float yEspera = YAC_Y0 - ANCHO_LINEA - 2.0f - FRENTE_SUELO_CM;
+
+  for (uint8_t carril = 0; carril < nCarriles; carril++) {
+    const float x = YAC_CX[yac] + carriles[carril];
+    // 1) Frente al carril, mirando al yacimiento. Entre carriles el robot no
+    //    vuelve al pasillo: se desplaza justo delante de la línea del yacimiento
+    //    (los giros solo barren la mitad superior, lejos de las zonas).
+    if (carril == 0) {
+      r = porPasilloA(x);
+      if (r != RES_OK) return r;
+    } else if (fabs(R.pose.x - x) > 1.0f) {
+      r = girarA(x > R.pose.x ? 0 : 180);
+      if (r != RES_OK) return r;
+      r = avanzar(fabs(x - R.pose.x), PWM_LENTO, F_IGNORAR_US);
+      if (r != RES_OK) return r;
+    }
     r = girarA(90);
     if (r != RES_OK) return r;
     // 2) Acercarse hasta justo antes de la línea del yacimiento
-    const float yEspera = YAC_Y0 - ANCHO_LINEA - 2.0f - FRENTE_SUELO_CM;
     if (R.pose.y < yEspera - 0.5f) {
       r = avanzar(yEspera - R.pose.y, PWM_CRUCERO);
       if (r != RES_OK) return r;
     }
     // 3) ¿Yacimiento ocupado por el otro robot? (el ultrasonido no ve los cubos)
-#if USAR_ULTRASONIDO
-    const uint32_t t0 = millis();
-    while (distanciaObstaculo() < YAC_OCUPADO_CM) {
-      if (millis() - t0 > 3000) {
-        evento(F("OCUPADO"));
-        OUT.print(F(" yac="));
-        OUT.print(yac);
-        finLinea();
-        mundoYacOcupado(yac);
-        return RES_OCUPADO;
+    if (USAR_ULTRASONIDO) {
+      const uint32_t t0 = millis();
+      while (distanciaObstaculo() < YAC_OCUPADO_CM) {
+        if (millis() - t0 > 3000) {
+          evento(F("OCUPADO"));
+          OUT.print(F(" yac="));
+          OUT.print(yac);
+          finLinea();
+          mundoYacOcupado(yac);
+          return RES_OCUPADO;
+        }
+        if (esperar(100) != RES_OK) return RES_ABORTADO;
       }
-      if (esperar(100) != RES_OK) return RES_ABORTADO;
     }
-#endif
-    r = pinzaAbrir();
-    if (r != RES_OK) return r;
-    r = brazoBajar();
-    if (r != RES_OK) return r;
+    if (R.pinzaCerrada) { r = pinzaAbrir(); if (r != RES_OK) return r; }
+    if (!R.brazoBajado) { r = brazoBajar(); if (r != RES_OK) return r; }
 
-    // 4) Barrido lento hacia el fondo del yacimiento buscando el color de un cubo
+    // 4) Una sola pasada con la pinza abierta: un cubo que entra entre las
+    //    mandíbulas es empujado por el fondo de la U. Se para en cuanto el sensor
+    //    de color lo ve, o al fondo del yacimiento.
     confirmaciones = 0;
     claseVista = C_INDEFINIDO;
-    const float yFondo = min(YAC_Y1 - 2.0f - DIST_COLOR_CM, YAC_Y1 - FRENTE_SUELO_CM);
-    r = avanzar(max(0.0f, yFondo - R.pose.y), PWM_BUSQUEDA, F_IGNORAR_US, condCubo);
+    const float yFin = min(gUltima - DIST_CUBO_CM, YAC_Y1 - FRENTE_SUELO_CM);
+    r = avanzar(max(0.0f, yFin - R.pose.y), PWM_BUSQUEDA, F_IGNORAR_US, condCubo);
     if (r == RES_ABORTADO) return r;
-
     if (r == RES_CONDICION) {
-      // 5) Identificación y captura
-      if (avanzar(AVANCE_TRAS_DETECCION_CM, PWM_BUSQUEDA, F_IGNORAR_US) == RES_ABORTADO) return RES_ABORTADO;
-      uint8_t clase = leerClase(MASCARA_YACIMIENTO, 5);
-      uint8_t tipo = recursoDeClase(clase);
-      if (tipo == R_NINGUNO) tipo = recursoDeClase(claseVista);
-      evento(F("DETECTADO"));
-      OUT.print(F(" tipo="));
-      OUT.print(nombreRecurso(tipo));
-      OUT.print(F(" yac="));
-      OUT.print(yac);
-      finLinea();
-      mundoTipoYac(yac, tipo);
-
-      if (tipo < N_RECURSOS && (aceptar & (1u << tipo))) {
-        r = pinzaCerrar();
-        if (r != RES_OK) return r;
-        r = brazoSubir();          // transporte con el cubo levantado
-        if (r != RES_OK) return r;
-        r = salirDeYacimiento();
-        if (r != RES_OK) return r;
-        recogido = tipo;
-        mundoRecogido(tipo, yac);   // el cubo ha salido del yacimiento
-        return RES_OK;
-      }
-      // Cubo no útil: se deja donde está
-      r = brazoSubir();
-      if (r == RES_OK) r = salirDeYacimiento();
-      return r == RES_OK ? RES_RECHAZADO : r;
+      r = avanzar(AVANCE_TRAS_DETECCION_CM, PWM_BUSQUEDA, F_IGNORAR_US);
+      if (r == RES_ABORTADO) return r;
     }
-
-    // 6) Nada en este carril (o límite de tiempo): salir y probar el siguiente
-    r = brazoSubir();
-    if (r != RES_OK) return r;
+    // 5) Cerrar solo si el robot está de verdad en el yacimiento (CDC §3.1)
+    if (yacimientoTocado(R.pose) == yac) {
+      r = pinzaCerrar();
+      if (r != RES_OK) return r;
+      if (pinzaTieneCubo()) return identificarYDecidir(yac, aceptar, recogido);
+      r = pinzaAbrir();
+      if (r != RES_OK) return r;
+    }
+    // 6) Nada en este carril: salir (pinza abierta y bajada) y probar el siguiente
     r = salirDeYacimiento();
     if (r != RES_OK) return r;
   }
+  r = brazoSubir();
+  if (r != RES_OK) return r;
   evento(F("VACIO"));
   OUT.print(F(" yac="));
   OUT.print(yac);
@@ -182,19 +223,41 @@ Res misionDepositar(uint8_t zona) {
 // ---------------------------------------------------------------------------
 // Ir a la zona de observación y leer la tarjeta de estado del territorio
 // ---------------------------------------------------------------------------
+// Lee la tarjeta aceptando también suelo/línea, para reconocer una mala posición
+static uint8_t leerTarjetaAqui() {
+  uint8_t c = leerClase(MASCARA_TARJETA | MASCARA(C_SUELO_GRIS) | MASCARA(C_SUELO_BLANCO) | MASCARA(C_NEGRO), 5);
+  return estadoDeClase(c);   // T_DESCONOCIDO si es suelo, línea o ilegible
+}
+
 Res misionLeerTarjeta() {
   R.accion = "OBSERVAR";
   R.zonaObjetivo = Z_OBS;
   float tx, ty;
   Res r = acercarA(zonaCX(Z_OBS), ZONA_CY, DIST_COLOR_CM, Z_OBS, tx, ty);
   if (r != RES_OK) return r;
-#if TARJETA_CON_BRAZO_BAJADO
-  r = brazoBajar();
-  if (r != RES_OK) return r;
-#endif
-  if (esperar(150) != RES_OK) return RES_ABORTADO;
-  uint8_t clase = leerClase(MASCARA_TARJETA, 7);
-  uint8_t estado = estadoDeClase(clase);
+  if (TARJETA_CON_BRAZO_BAJADO) {
+    r = brazoBajar();
+    if (r != RES_OK) return r;
+  }
+  if (esperar(100) != RES_OK) return RES_ABORTADO;
+
+  // Hasta 3 lecturas en posiciones ligeramente distintas (la tarjeta mide 15 cm)
+  static const float AJUSTE[3] = {0.0f, 3.0f, -6.0f};
+  uint8_t estado = T_DESCONOCIDO, previo = T_DESCONOCIDO;
+  for (uint8_t k = 0; k < 3; k++) {
+    if (AJUSTE[k] != 0) {
+      r = avanzar(AJUSTE[k], PWM_LENTO, F_IGNORAR_US | (AJUSTE[k] < 0 ? F_SALIDA : 0));
+      if (r != RES_OK) return r;
+    }
+    const uint8_t e = leerTarjetaAqui();
+    if (e == T_DESCONOCIDO) continue;
+    // Plausibilidad: un salto de 2 estados o más respecto a la estimación
+    // (o un colapso) debe confirmarse con una segunda lectura.
+    const uint8_t est = estadoEstimado();
+    const bool raro = e == T_COLAPSO || (est != T_DESCONOCIDO && abs((int)e - (int)est) >= 2);
+    if (!raro || e == previo) { estado = e; break; }
+    previo = e;
+  }
   if (estado == T_DESCONOCIDO) {
     aviso(F("tarjeta_ilegible"));
     M.tTarjeta = millis();   // no insistir enseguida

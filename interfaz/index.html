@@ -26,7 +26,7 @@
 
   <nav class="pestanas" role="tablist">
     <button class="pestana activa" data-pestana="partido" role="tab">Partido</button>
-    <button class="pestana" data-pestana="mantenimiento" role="tab">Mantenimiento y calibración</button>
+    <button class="pestana" data-pestana="mantenimiento" role="tab">Puesta a punto</button>
   </nav>
 
   <main id="vista-partido" class="rejilla">
@@ -150,39 +150,171 @@
   </main>
 
   <main id="vista-mantenimiento" class="rejilla mant" hidden>
+    <!-- Sensores en vivo -->
+    <section class="tarjeta">
+      <div class="titulo-fila">
+        <h2>Sensores en vivo</h2>
+        <label class="casilla peq"><input type="checkbox" id="sen-activo" checked /> actualizar</label>
+      </div>
+      <div class="sensores">
+        <div class="sensor"><span class="etiqueta">Oruga izq.</span><b id="s-ei">—</b></div>
+        <div class="sensor"><span class="etiqueta">Oruga der.</span><b id="s-ed">—</b></div>
+        <div class="sensor"><span class="etiqueta">Pinza</span><b id="s-ep">—</b></div>
+        <div class="sensor"><span class="etiqueta">Brazo</span><b id="s-eb">—</b></div>
+        <div class="sensor"><span class="etiqueta">Rumbo</span><b id="s-rum">—</b></div>
+        <div class="sensor"><span class="etiqueta">Ultrasonido</span><b id="s-us">—</b></div>
+        <div class="sensor"><span class="etiqueta">Sigue-líneas</span><b><span id="s-l1" class="punto"></span><span id="s-l2" class="punto"></span></b></div>
+        <div class="sensor"><span class="etiqueta">Color</span><b><span id="s-muestra" class="muestra"></span> <span id="s-clase">—</span></b></div>
+      </div>
+      <p class="ayuda" id="s-raw">Pulsos de los codificadores, rumbo en grados, ultrasonido en cm, línea negra = punto relleno.</p>
+    </section>
+
+    <!-- Asistente -->
+    <section class="tarjeta asistente">
+      <h2>Asistente de puesta a punto</h2>
+      <p class="ayuda">Robot en el suelo, con sitio delante, <b>brazo arriba</b> y pinza abierta. Cada paso mueve un motor medio segundo: mira qué hace y responde. Todo se guarda en el robot.</p>
+
+      <div class="paso" data-motor="IZQ">
+        <div class="paso-cab"><span class="num">1</span><b>Oruga izquierda</b><button class="sec peq probar">Probar</button></div>
+        <div class="resp" hidden><span class="pregunta">¿Qué ha hecho la oruga IZQUIERDA?</span>
+          <button class="sec peq" data-d="1">Avanzó</button><button class="sec peq" data-d="-1">Retrocedió</button><button class="sec peq" data-d="0">Se movió otra cosa</button></div>
+        <div class="estado"></div>
+      </div>
+      <div class="paso" data-motor="DER">
+        <div class="paso-cab"><span class="num">2</span><b>Oruga derecha</b><button class="sec peq probar">Probar</button></div>
+        <div class="resp" hidden><span class="pregunta">¿Qué ha hecho la oruga DERECHA?</span>
+          <button class="sec peq" data-d="1">Avanzó</button><button class="sec peq" data-d="-1">Retrocedió</button><button class="sec peq" data-d="0">Se movió otra cosa</button></div>
+        <div class="estado"></div>
+      </div>
+      <div class="paso" data-motor="PINZA">
+        <div class="paso-cab"><span class="num">3</span><b>Pinza</b><button class="sec peq probar">Probar</button></div>
+        <div class="resp" hidden><span class="pregunta">¿Qué ha hecho la PINZA?</span>
+          <button class="sec peq" data-d="1">Se cerró</button><button class="sec peq" data-d="-1">Se abrió</button><button class="sec peq" data-d="0">Se movió otra cosa</button></div>
+        <div class="estado"></div>
+      </div>
+      <div class="paso" data-motor="BRAZO">
+        <div class="paso-cab"><span class="num">4</span><b>Brazo</b><button class="sec peq probar">Probar</button></div>
+        <div class="resp" hidden><span class="pregunta">¿Qué ha hecho el BRAZO?</span>
+          <button class="sec peq" data-d="1">Bajó</button><button class="sec peq" data-d="-1">Subió</button><button class="sec peq" data-d="0">Se movió otra cosa</button></div>
+        <div class="estado"></div>
+      </div>
+      <div class="paso" id="paso-ranuras" hidden>
+        <div class="paso-cab"><b>¿En qué puerto está cada motor?</b></div>
+        <div class="ranuras">
+          <label>Oruga izq.<select data-p="slotIzq"></select></label>
+          <label>Oruga der.<select data-p="slotDer"></select></label>
+          <label>Pinza<select data-p="slotPinza"></select></label>
+          <label>Brazo<select data-p="slotBrazo"></select></label>
+        </div>
+        <button id="btn-ranuras" class="prim peq">Guardar los puertos</button>
+      </div>
+
+      <div class="paso">
+        <div class="paso-cab"><span class="num">5</span><b>Giroscopio</b><button id="btn-auto-giro" class="sec peq">Comprobar</button></div>
+        <div class="estado" id="est-giro">El robot gira un poco a la izquierda y corrige solo el signo del giroscopio.</div>
+      </div>
+      <div class="paso">
+        <div class="paso-cab"><span class="num">6</span><b>Distancia</b><button id="btn-dist" class="sec peq">Avanzar 50 cm</button></div>
+        <div class="fila fila-peq"><label class="campo corto">Distancia real medida (cm)<input type="number" id="dist-real" step="0.5" /></label>
+          <button id="btn-dist-aplicar" class="prim peq">Aplicar</button></div>
+        <div class="estado" id="est-dist"></div>
+      </div>
+      <div class="paso" id="paso-360" hidden>
+        <div class="paso-cab"><span class="num">7</span><b>Giro (solo sin giroscopio)</b><button id="btn-360" class="sec peq">Girar 360°</button></div>
+        <div class="fila fila-peq"><label class="campo corto">Ángulo real girado (°)<input type="number" id="giro-real" step="5" /></label>
+          <button id="btn-360-aplicar" class="prim peq">Aplicar</button></div>
+      </div>
+      <div class="paso">
+        <div class="paso-cab"><span class="num">8</span><b>Posiciones de la pinza</b></div>
+        <div class="fila fila-peq">
+          <button class="sec peq" data-jog="PINZA" data-pwm="-140">◀ Abrir un poco</button>
+          <button class="sec peq" data-jog="PINZA" data-pwm="140">Cerrar un poco ▶</button>
+          <span class="lectura">posición: <b id="j-ep">—</b></span>
+        </div>
+        <div class="fila fila-peq">
+          <button id="btn-cero-pinza" class="sec peq">Abierta = 0</button>
+          <button id="btn-pinza-vacia" class="sec peq">Guardar «cerrada sin cubo»</button>
+          <button id="btn-pinza-cubo" class="sec peq">Guardar «cerrada con cubo»</button>
+        </div>
+        <div class="estado" id="est-pinza"></div>
+      </div>
+      <div class="paso">
+        <div class="paso-cab"><span class="num">9</span><b>Posiciones del brazo</b></div>
+        <div class="fila fila-peq">
+          <button class="sec peq" data-jog="BRAZO" data-pwm="-140">▲ Subir un poco</button>
+          <button class="sec peq" data-jog="BRAZO" data-pwm="140">Bajar un poco ▼</button>
+          <span class="lectura">posición: <b id="j-eb">—</b></span>
+        </div>
+        <div class="fila fila-peq">
+          <button id="btn-cero-brazo" class="sec peq">Arriba = 0</button>
+          <button id="btn-brazo-abajo" class="sec peq">Guardar «abajo» (pinza a ras del suelo)</button>
+        </div>
+        <div class="estado" id="est-brazo"></div>
+      </div>
+      <div class="paso">
+        <div class="paso-cab"><span class="num">10</span><b>Prueba completa</b></div>
+        <div class="fila fila-peq">
+          <button id="btn-p-abrir" class="sec peq">Abrir pinza</button>
+          <button id="btn-p-cerrar" class="sec peq">Cerrar pinza</button>
+          <button id="btn-p-subir" class="sec peq">Subir brazo</button>
+          <button id="btn-p-bajar" class="sec peq">Bajar brazo</button>
+          <button id="btn-p-girar" class="sec peq">Girar 90°</button>
+        </div>
+      </div>
+      <button id="btn-p-parar" class="parada peq">PARAR</button>
+    </section>
+
+    <!-- Medidas -->
+    <section class="tarjeta">
+      <h2>Medidas del robot</h2>
+      <p class="ayuda">En cm, desde el <b>centro de giro</b> (centro entre las dos orugas). La navegación, los giros y la seguridad se calculan con ellas.</p>
+      <svg class="esquema" viewBox="0 0 220 150" aria-label="Esquema de las medidas del robot visto desde arriba">
+        <rect x="40" y="35" width="90" height="80" rx="6" class="cuerpo" />
+        <rect x="40" y="28" width="90" height="10" class="oruga" /><rect x="40" y="112" width="90" height="10" class="oruga" />
+        <path d="M130 55 h38 v-10 h8 v20 M130 95 h38 v10 h8 v-20" class="pinza" />
+        <rect x="171" y="68" width="14" height="14" class="cubito" />
+        <circle cx="85" cy="75" r="3" class="centro" />
+        <line x1="85" y1="132" x2="130" y2="132" class="cota" /><text x="107" y="145">frente</text>
+        <line x1="40" y1="132" x2="85" y2="132" class="cota" /><text x="62" y="145">detrás</text>
+        <line x1="30" y1="75" x2="30" y2="122" class="cota" /><text x="2" y="70">½ ancho</text>
+        <line x1="85" y1="16" x2="178" y2="16" class="cota" /><text x="120" y="11">cubo / color</text>
+      </svg>
+      <div class="medidas">
+        <label class="campo">Frente de las orugas<input type="number" step="0.5" data-p="frenteSuelo" /></label>
+        <label class="campo">Detrás<input type="number" step="0.5" data-p="trasera" /></label>
+        <label class="campo">Mitad de la anchura<input type="number" step="0.5" data-p="medioAncho" /></label>
+        <label class="campo">Centro del cubo en la pinza<input type="number" step="0.5" data-p="distCubo" /></label>
+        <label class="campo">Punto que ve el sensor de color<input type="number" step="0.5" data-p="distColor" /></label>
+        <label class="campo">Sigue-líneas<input type="number" step="0.5" data-p="distLinea" /></label>
+        <label class="campo">½ abertura de la pinza<input type="number" step="0.5" data-p="pinzaMedioAncho" /></label>
+        <label class="campo">Salida: x<input type="number" step="0.5" data-p="poseX" /></label>
+        <label class="campo">Salida: y<input type="number" step="0.5" data-p="poseY" /></label>
+      </div>
+      <button id="btn-medidas" class="prim ancho">Guardar las medidas</button>
+    </section>
+
     <section class="tarjeta">
       <h2>Calibración de colores</h2>
-      <p class="ayuda">Colocar el sensor de color sobre cada muestra (a la distancia de trabajo real) y pulsar la clase correspondiente. Los valores se guardan en la EEPROM del robot.</p>
+      <p class="ayuda">Brazo abajo, sensor sobre cada muestra a la distancia real de trabajo, y pulsar la clase. Se guarda en el robot. Comprobar después con «Sensores en vivo».</p>
       <div id="botones-cal" class="botones-cal"></div>
       <div class="fila">
-        <button id="btn-leer-color" class="sec ancho">Leer color actual</button>
         <button id="btn-refs" class="sec ancho">Ver referencias</button>
         <button id="btn-borrar-cal" class="sec ancho">Borrar calibración</button>
       </div>
     </section>
+
     <section class="tarjeta">
-      <h2>Pruebas de movimiento</h2>
-      <p class="ayuda">Para calibrar CM_POR_PULSO: «Avanzar 100 cm», medir la distancia real y aplicar CM_POR_PULSO × (real / 100) en config.h.</p>
-      <div class="fila">
-        <label class="campo corto">Distancia (cm)<input type="number" id="p-dist" value="50" /></label>
-        <button id="btn-p-avanzar" class="sec ancho">Avanzar</button>
+      <div class="titulo-fila">
+        <h2>Todos los parámetros</h2>
+        <button id="btn-param-leer" class="sec peq">Releer</button>
       </div>
+      <div id="tabla-param" class="tabla-param"></div>
       <div class="fila">
-        <label class="campo corto">Ángulo (°)<input type="number" id="p-ang" value="90" /></label>
-        <button id="btn-p-girar" class="sec ancho">Girar</button>
+        <button id="btn-param-guardar" class="prim ancho">Guardar cambios</button>
+        <button id="btn-param-defecto" class="sec ancho">Valores por defecto</button>
       </div>
-      <div class="fila">
-        <button id="btn-p-abrir" class="sec ancho">Abrir pinza</button>
-        <button id="btn-p-cerrar" class="sec ancho">Cerrar pinza</button>
-      </div>
-      <div class="fila">
-        <button id="btn-p-subir" class="sec ancho">Subir brazo</button>
-        <button id="btn-p-bajar" class="sec ancho">Bajar brazo</button>
-        <button id="btn-p-giro" class="sec ancho">Recalibrar giroscopio</button>
-      </div>
-      <p class="ayuda">Al encender el robot, el brazo debe estar arriba: esa es su posición de referencia.</p>
-      <button id="btn-p-parar" class="parada peq">PARAR</button>
     </section>
+
     <section class="tarjeta">
       <h2>Terminal</h2>
       <p class="ayuda">Envío directo de una orden del protocolo (ver README).</p>

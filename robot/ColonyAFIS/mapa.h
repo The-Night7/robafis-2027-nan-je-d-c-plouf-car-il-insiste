@@ -107,5 +107,7 @@ int8_t yacimientoTocado(const Pose& p);
 bool huellaFueraDeLimites(const Pose& p, float margen);
 // ¿Hay una línea negra conocida cerca del punto (x,y)?
 bool lineaConocidaCerca(float x, float y, float tolerancia);
+// ¿El punto está dentro de un yacimiento o de una zona (donde hay cubos/tarjeta)?
+bool enZonaConObjetos(float x, float y);
 // ¿El punto está cerca del borde exterior o de la colonia rival?
 bool cercaDeLimite(float x, float y, float distancia);

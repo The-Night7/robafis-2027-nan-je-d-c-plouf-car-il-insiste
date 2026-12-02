@@ -121,7 +121,9 @@ void mundoTarjeta(uint8_t estado) {
     reanclar(estado == T_ESTABLE ? 85 : (lo + hi) / 2);
     M.estabConocida = true;
   } else if (e < lo || e > hi) {
-    const float corr = constrain(e, lo, hi);
+    // un poco fuera: se ajusta al límite (con margen); muy fuera: al centro
+    float corr = estado == T_COLAPSO ? 0 : constrain(e, lo + 1, hi - 1);
+    if (estado != T_COLAPSO && fabs(e - corr) > 10) corr = (lo + hi) / 2;
     // Ajuste del ritmo de degradación atribuido al rival
     const float min = msTranscurridos() / 60000.0f;
     if (min > 0.5f) M.drenajeRival = constrain(M.drenajeRival + 0.5f * (e - corr) / min, 0.0f, 15.0f);
@@ -297,7 +299,7 @@ Accion planificar() {
   for (uint8_t i = 0; i < 4; i++)
     if (fabs(e - (ESTADO_MIN[i] - 0.5f)) < 4) cercaUmbral = true;
   const float desde = (millis() - M.tTarjeta) / 1000.0f;
-  if (restanteS > 25 && (M.tTarjeta == 0 || desde > PERIODO_TARJETA_S || (cercaUmbral && desde > 45))) {
+  if (restanteS > 25 && (M.tTarjeta == 0 || desde > PERIODO_TARJETA_S || (cercaUmbral && desde > 60))) {
     a.tipo = A_LEER_TARJETA;
     return a;
   }

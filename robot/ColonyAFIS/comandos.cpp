@@ -7,6 +7,14 @@
 //    ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
 //    PRUEBA AVANZAR <cm> | PRUEBA GIRAR <grados> | PRUEBA PINZA ABRIR|CERRAR
 //    PRUEBA BRAZO SUBIR|BAJAR | PRUEBA GIROSCOPIO
+//  Puesta a punto (antes del inicio):
+//    PARAM                        lista todos los parámetros (EV PARAM n=... v=...)
+//    PARAM nombre=valor ...       modifica y GUARDA en la EEPROM
+//    PARAM_DEFECTO                vuelve a los valores de config.h (y guarda)
+//    SENSORES 1|0                 flujo de lecturas en vivo (líneas SEN)
+//    MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms>   movimiento manual de un motor
+//    CERO PINZA|BRAZO             la posición actual pasa a ser 0 (abierta / arriba)
+//    AUTO GIRO                    giro corto para detectar el signo del giroscopio
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
 //    PARADA                  parada de emergencia
 //    REANUDAR [COLONIA]      reanudación (COLONIA = el mantenedor lo ha recolocado
@@ -68,6 +76,7 @@ static void ordenConf(char* args) {
   }
   // El robot está inmóvil en su colonia: buen momento para calibrar el giroscopio
   hwGiroCalibrar();
+  reiniciarSesgoGiro();
   evento(F("CONF_OK"));
   imprimirConf();
   OUT.print(F(" giro="));
@@ -130,6 +139,102 @@ static void ordenCal(const char* nombre) {
   finLinea();
 }
 
+static bool flujoSensores = false;
+
+static int8_t motorDeNombre(const char* s) {
+  if (!s) return -1;
+  if (!strncasecmp(s, "IZQ", 3)) return MOT_IZQ;
+  if (!strncasecmp(s, "DER", 3)) return MOT_DER;
+  if (!strncasecmp(s, "PINZA", 5)) return MOT_PINZA;
+  if (!strncasecmp(s, "BRAZO", 5)) return MOT_BRAZO;
+  return -1;
+}
+
+static void ordenParamListar() {
+  for (uint8_t i = 0; i < N_PARAMS; i++) {
+    evento(F("PARAM"));
+    OUT.print(' ');
+    parametroImprimir(OUT, &PARAMS[i]);
+    finLinea();
+  }
+  evento(F("PARAM_FIN"));
+  OUT.print(F(" n="));
+  OUT.print(N_PARAMS);
+  finLinea();
+}
+
+static void ordenParam(char* args) {
+  if (!*args) { ordenParamListar(); return; }
+  const Parametros copia = CFG;
+  uint8_t n = 0;
+  for (char* tok = strtok(args, " "); tok; tok = strtok(nullptr, " ")) {
+    char* eq = strchr(tok, '=');
+    if (!eq) continue;
+    *eq = 0;
+    const DescParam* d = parametroPorNombre(tok);
+    if (!d || !parametroAsignar(d, eq + 1)) {
+      CFG = copia;
+      evento(F("PARAM_ERR"));
+      OUT.print(F(" nombre="));
+      OUT.print(tok);
+      finLinea();
+      return;
+    }
+    n++;
+  }
+  if (copia.slotIzq != CFG.slotIzq || copia.slotDer != CFG.slotDer ||
+      copia.slotPinza != CFG.slotPinza || copia.slotBrazo != CFG.slotBrazo) {
+    if (!hwConfigurarRanuras()) {
+      CFG = copia;
+      respuesta(F("PARAM_ERR"), F("ranuras_repetidas_o_fuera_de_1_4"));
+      return;
+    }
+  }
+  parametrosGuardar();
+  reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
+  evento(F("PARAM_OK"));
+  OUT.print(F(" n="));
+  OUT.print(n);
+  finLinea();
+  ordenParamListar();
+}
+
+void sensoresEnviar() {
+  static uint32_t t = 0;
+  if (!flujoSensores || !antesDelInicio() || millis() - t < 200) return;
+  t = millis();
+  OUT.print(F("SEN ei="));
+  OUT.print(hwPulsosIzq());
+  OUT.print(F(" ed="));
+  OUT.print(hwPulsosDer());
+  OUT.print(F(" ep="));
+  OUT.print(hwPulsosPinza());
+  OUT.print(F(" eb="));
+  OUT.print(hwPulsosBrazo());
+  OUT.print(F(" rum="));
+  OUT.print(R.pose.h, 1);
+  OUT.print(F(" giro="));
+  OUT.print(hwGiroPresente() ? 1 : 0);
+  OUT.print(F(" us="));
+  OUT.print((int)min(hwDistanciaUS(), 999.0f));
+  OUT.print(F(" lin="));
+  OUT.print(hwLinea());
+  static LecturaColor l = {0, 0, 0, 0};
+  hwLeerColor(l);
+  float d;
+  OUT.print(F(" cr="));
+  OUT.print(l.r);
+  OUT.print(F(" cg="));
+  OUT.print(l.g);
+  OUT.print(F(" cb="));
+  OUT.print(l.b);
+  OUT.print(F(" cc="));
+  OUT.print(l.c);
+  OUT.print(F(" cl="));
+  OUT.print(nombreClase(colorClasificar(l, 0xFFFF, &d)));
+  finLinea();
+}
+
 static void procesar(char* linea) {
   marcarEnlace();
   // mayúsculas para la palabra clave
@@ -170,6 +275,35 @@ static void procesar(char* linea) {
     else P.inicio = E_PARTIDA;
   }
   else if (!strcmp(orden, "ESTADO")) ordenEstado();
+  else if (!strcmp(orden, "PARAM")) ordenParam(resto);
+  else if (!strcmp(orden, "PARAM_DEFECTO")) {
+    parametrosDefecto();
+    hwConfigurarRanuras();
+    parametrosGuardar();
+    respuesta(F("PARAM_OK"), F("valores_por_defecto"));
+    ordenParamListar();
+  }
+  else if (!strcmp(orden, "SENSORES")) flujoSensores = resto[0] == '1';
+  else if (!strcmp(orden, "CERO")) {
+    int8_t m = motorDeNombre(resto);
+    if (m < 0) { respuesta(F("ERROR"), F("motor_desconocido")); return; }
+    hwCero(m);
+    if (m == MOT_PINZA) R.pinzaCerrada = 0;
+    if (m == MOT_BRAZO) R.brazoBajado = 0;
+    respuesta(F("CERO_OK"), nullptr);
+  }
+  else if (!strcmp(orden, "MOVER")) {
+    char* nom = strtok(resto, " ");
+    char* spwm = strtok(nullptr, " ");
+    char* sms = strtok(nullptr, " ");
+    int8_t m = motorDeNombre(nom);
+    if (m < 0 || !spwm) { respuesta(F("ERROR"), F("MOVER_motor_pwm_ms")); return; }
+    P.motor = m;
+    P.pwm = constrain(atoi(spwm), -255, 255);
+    P.ms = constrain(sms ? atoi(sms) : 300, 20, 3000);
+    P.prueba = 6;
+  }
+  else if (!strcmp(orden, "AUTO")) P.prueba = 7;
   else if (!strcmp(orden, "COLOR")) ordenColor();
   else if (!strcmp(orden, "REFS")) ordenRefs();
   else if (!strcmp(orden, "CAL")) ordenCal(resto);
@@ -232,11 +366,13 @@ void comandosIniciarEscenario(uint8_t escenario) {
   R.duracionMs = escenario == E_PARTIDA ? (uint32_t)conf.duracionS * 1000UL : 120000UL;
   R.escenario = (Escenario)escenario;
   R.modo = M_MARCHA;
+  flujoSensores = false;
   R.pausaEnlace = false;
   R.yacActual = -1;
   R.zonaObjetivo = -1;
   g_abortar = false;
   marcarEnlace();
+  if (!hwGiroPresente() && escenario == E_PARTIDA) aviso(F("sin_giroscopio_la_posicion_derivara"));
   evento(F("INICIO"));
   OUT.print(F(" escenario="));
   OUT.print(escenario == E_PARTIDA ? F("PARTIDA") : F("AUTOTEST"));

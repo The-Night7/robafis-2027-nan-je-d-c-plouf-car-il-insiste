@@ -1,0 +1,426 @@
+// =============================================================================
+//  Simulación física del terreno ROBAFIS para ejecutar el firmware REAL en un PC
+// =============================================================================
+//  - Orugas con zona muerta, deslizamiento y error de calibración
+//  - Codificadores, giroscopio, sigue-líneas, sensor de color, ultrasonido
+//  - Pinza y brazo con topes mecánicos, cubos que se cogen, transportan y sueltan
+//  - Reposición de los yacimientos, estabilidad real, degradación del rival
+//  - Un ÁRBITRO que comprueba las reglas del CDC con la posición REAL del robot
+//
+//  Uso:  ./simular.sh autotest | partida | todo
+// =============================================================================
+#include "Arduino.h"
+#include "EEPROM.h"
+#include "Wire.h"
+#include "config.h"
+#include "mapa.h"
+#include <random>
+#include <vector>
+#include <string>
+
+void setup();
+void loop();
+
+int TCCR1A, TCCR1B, TCCR2A, TCCR2B, TCCR3A, TCCR3B, TCCR4A, TCCR4B;
+EEPROMSim EEPROM;
+TwoWire Wire;
+HardwareSerial Serial(0), Serial2(2), Serial3(3);
+
+// ---------------------------------------------------------------------------
+// Parámetros del mundo "real"
+// ---------------------------------------------------------------------------
+static const double VMAX = 28.0;            // cm/s a PWM 255
+static const int ZONA_MUERTA = 35;          // PWM por debajo del cual la oruga no se mueve
+static const double CM_REAL = 0.0275;       // el robot cree 0.0270: 2 % de error
+static const double DESLIZ = 0.97;          // la oruga patina un poco
+static const double VIA = 17.0;
+static const double DERIVA_GIRO = 0.25 / 60; // °/s de deriva del giroscopio
+
+static std::mt19937 rng(12345);
+static double azar(double a, double b) { return std::uniform_real_distribution<double>(a, b)(rng); }
+
+static uint32_t T = 0;            // ms simulados
+static double X, Y, H;            // pose real (H en grados)
+static int pwmR[5];               // PWM bruto por ranura 1..4
+static double pulsosR[5];         // pulsos brutos por ranura
+static double posPinza = 0, posBrazo = 0;   // en pulsos brutos
+static double giroDeriva = 0;
+static bool giroscopioPresente = getenv("SIM_SIN_GIRO") == nullptr;
+static double estab = 80;
+static bool colapso = false;
+
+// Ranuras reales del robot de la usuaria: 1B brazo, 2B oruga izq., 3B oruga der., 4B pinza
+enum { R_BRAZO = 1, R_IZQ = 2, R_DER = 3, R_PINZA = 4 };
+
+struct Cubo { double x, y; int tipo; bool cogido; int yacOrigen; bool fueraYac; bool vivo; };
+static std::vector<Cubo> cubos;
+static int tipoYac[3] = {R_ENERGIA, R_AGUA, R_MATERIAL};
+static uint32_t reponerEn[3] = {0, 0, 0};
+static int construidas[4] = {0, 0, 0, 0};
+
+// ---------------------------------------------------------------------------
+// Árbitro
+// ---------------------------------------------------------------------------
+static int infracciones = 0;
+static std::vector<std::string> registro;
+static void infraccion(const char* txt) {
+  static std::string ultima;
+  static uint32_t tUltima = 0;
+  if (ultima == txt && T - tUltima < 3000) return;
+  ultima = txt;
+  tUltima = T;
+  infracciones++;
+  printf("[%7.2f s] *** INFRACCIÓN: %s (pose real %.1f, %.1f, %.0f°)\n", T / 1000.0, txt, X, Y, H);
+}
+
+static int estadoReal() { return estadoDeEstabilidad(estab); }
+
+// ---------------------------------------------------------------------------
+// Geometría auxiliar
+// ---------------------------------------------------------------------------
+static void delante(double d, double lat, double& px, double& py) {
+  const double r = H * M_PI / 180;
+  px = X + d * cos(r) - lat * sin(r);
+  py = Y + d * sin(r) + lat * cos(r);
+}
+static bool enLinea(double x, double y) {
+  if (x < 1 || x > 129 || y < 1 || y > 109) return true;
+  if (fabs(y - 35) < 0.5 || fabs(y - 75) < 0.5) return true;
+  auto cuadro = [&](double cx, double cy, double l) {
+    const double x0 = cx - l / 2, x1 = cx + l / 2, y0 = cy - l / 2, y1 = cy + l / 2;
+    bool dentroX = x > x0 - 0.5 && x < x1 + 0.5, dentroY = y > y0 - 0.5 && y < y1 + 0.5;
+    return (dentroX && (fabs(y - y0) < 0.5 || fabs(y - y1) < 0.5)) || (dentroY && (fabs(x - x0) < 0.5 || fabs(x - x1) < 0.5));
+  };
+  for (int i = 0; i < 3; i++) if (cuadro(YAC_CX[i], 55, 20)) return true;
+  for (int z = 0; z < 5; z++) {
+    if (cuadro(zonaCX(z), ZONA_CY, 15)) return true;
+    if (cuadro(130 - zonaCX(z), 110 - ZONA_CY, 15)) return true;
+  }
+  return false;
+}
+static bool cuboEnYac(const Cubo& c, int i) {
+  return fabs(c.x - YAC_CX[i]) <= 10 + 1.25 && c.y >= 45 - 1.25 && c.y <= 65 + 1.25;
+}
+static bool brazoAbajo() { return posBrazo > 450; }
+
+static void colocarCubo(int i) {
+  Cubo c;
+  c.x = YAC_CX[i] + azar(-8.5, 8.5);
+  c.y = 55 + azar(-8.5, 8.5);
+  c.tipo = tipoYac[i];
+  c.cogido = false;
+  c.yacOrigen = i;
+  c.fueraYac = false;
+  c.vivo = true;
+  cubos.push_back(c);
+}
+
+// ---------------------------------------------------------------------------
+// Paso de física (1 ms)
+// ---------------------------------------------------------------------------
+static double velOruga(int pwm) {
+  if (abs(pwm) < ZONA_MUERTA) return 0;
+  return (pwm > 0 ? 1 : -1) * (abs(pwm) - ZONA_MUERTA) / double(255 - ZONA_MUERTA) * VMAX;
+}
+
+static int yacPrevio = -1;
+static uint32_t tEntradaYac = 0;
+
+static void paso() {
+  const double dt = 0.001;
+  // Orugas: la izquierda avanza con PWM bruto NEGATIVO (montaje en espejo)
+  const double vI = velOruga(-pwmR[R_IZQ]), vD = velOruga(pwmR[R_DER]);
+  pulsosR[R_IZQ] += -vI * dt / CM_REAL;
+  pulsosR[R_DER] += vD * dt / CM_REAL;
+  const double v = (vI + vD) / 2 * DESLIZ;
+  const double w = (vD - vI) / VIA * 0.85 * 180 / M_PI;   // las orugas patinan en los giros
+  H += w * dt;
+  X += v * dt * cos(H * M_PI / 180);
+  Y += v * dt * sin(H * M_PI / 180);
+  giroDeriva += DERIVA_GIRO * dt;
+
+  // Pinza y brazo (topes mecánicos)
+  posBrazo = constrain(posBrazo + pwmR[R_BRAZO] / 255.0 * 900 * dt, 0.0, 700.0);
+  pulsosR[R_BRAZO] = posBrazo;
+  double gx, gy;
+  delante(DIST_CUBO_CM, 0, gx, gy);
+  Cubo* enPinza = nullptr;
+  for (auto& c : cubos) if (c.vivo && c.cogido) enPinza = &c;
+  double nuevaP = constrain(posPinza + pwmR[R_PINZA] / 255.0 * 1800 * dt, 0.0, 1000.0);
+  if (!enPinza && brazoAbajo() && nuevaP > 540) {
+    for (auto& c : cubos) {
+      // ¿cubo entre las mandíbulas? (4 cm a cada lado, 1.5 cm de profundidad)
+      const double r = H * M_PI / 180;
+      const double lon = (c.x - X) * cos(r) + (c.y - Y) * sin(r) - DIST_CUBO_CM;
+      const double lat = -(c.x - X) * sin(r) + (c.y - Y) * cos(r);
+      if (c.vivo && !c.cogido && fabs(lat) < 4.0 && lon > -1.0 && lon < 2.0) {
+        c.cogido = true;
+        enPinza = &c;
+        // ¿se ha cogido desde fuera de un yacimiento? (CDC §3.1)
+        Pose p = {(float)X, (float)Y, (float)H};
+        if (c.yacOrigen >= 0 && !c.fueraYac && yacimientoTocado(p) != c.yacOrigen) infraccion("cubo cogido sin estar en el yacimiento");
+        break;
+      }
+    }
+  }
+  if (enPinza && nuevaP > 560) nuevaP = 560;   // el cubo bloquea la pinza
+  if (enPinza && nuevaP < 400) {               // se suelta
+    enPinza->cogido = false;
+    enPinza->x = gx;
+    enPinza->y = gy;
+    enPinza = nullptr;
+  }
+  posPinza = nuevaP;
+  // Pinza en U abierta y bajada: un cubo que entra entre las mandíbulas es
+  // empujado por el fondo de la U
+  if (!enPinza && brazoAbajo() && posPinza < 400) {
+    const double r = H * M_PI / 180;
+    for (auto& c : cubos) {
+      if (!c.vivo || c.cogido) continue;
+      const double lon = (c.x - X) * cos(r) + (c.y - Y) * sin(r) - DIST_CUBO_CM;
+      const double lat = -(c.x - X) * sin(r) + (c.y - Y) * cos(r);
+      if (fabs(lat) < 4.0 && lon < -0.8 && lon > -4.0) {
+        c.x += (-0.8 - lon) * cos(r);
+        c.y += (-0.8 - lon) * sin(r);
+      }
+    }
+  }
+  pulsosR[R_PINZA] = posPinza;
+  if (enPinza) { enPinza->x = gx; enPinza->y = gy; }
+
+  // Cubos que salen de su yacimiento: estabilidad y reposición
+  for (auto& c : cubos) {
+    if (!c.vivo || c.yacOrigen < 0 || c.fueraYac) continue;
+    if (!cuboEnYac(c, c.yacOrigen)) {
+      c.fueraYac = true;
+      estab = max(0.0, estab + EFECTO_RECURSO[c.tipo]);
+      reponerEn[c.yacOrigen] = T + RETRASO_REPOSICION_S[min(estadoReal(), 4)] * 1000;
+    }
+  }
+  for (int i = 0; i < 3; i++) {
+    if (reponerEn[i] && T >= reponerEn[i]) { reponerEn[i] = 0; colocarCubo(i); }
+  }
+
+  // Validación de infraestructuras por el árbitro (cada 200 ms)
+  if (T % 200 == 0) {
+    for (int inf = 0; inf < 4; inf++) {
+      const int z = inf + 1;
+      std::vector<Cubo*> dentro;
+      int n[3] = {0, 0, 0};
+      for (auto& c : cubos)
+        if (c.vivo && !c.cogido && fabs(c.x - zonaCX(z)) <= 7.5 + 1.25 + 0.5 && fabs(c.y - ZONA_CY) <= 7.5 + 1.25 + 0.5) {
+          dentro.push_back(&c);
+          n[c.tipo]++;
+        }
+      if (n[0] >= COSTE[inf][0] && n[1] >= COSTE[inf][1] && n[2] >= COSTE[inf][2]) {
+        int quitar[3] = {COSTE[inf][0], COSTE[inf][1], COSTE[inf][2]};
+        for (auto* c : dentro) if (quitar[c->tipo] > 0) { quitar[c->tipo]--; c->vivo = false; }
+        construidas[inf]++;
+        estab = min(100.0, estab + EFECTO_INFRA[inf]);
+        printf("[%7.2f s] ÁRBITRO: %s validada (estabilidad real %.0f)\n", T / 1000.0, nombreInfra(inf), estab);
+      }
+    }
+    // degradación provocada por el rival
+    estab = max(0.0, estab - 4.0 / 60 * 0.2);
+    if (estab <= 0 && !colapso) { colapso = true; printf("[%7.2f s] ÁRBITRO: COLAPSO del territorio\n", T / 1000.0); }
+  }
+
+  // Reglas comprobadas con la posición real (cada 20 ms)
+  if (T % 20 == 0) {
+    Pose p = {(float)X, (float)Y, (float)H};
+    if (huellaFueraDeLimites(p, 0.0f)) infraccion("robot sobre la línea exterior o en la colonia rival");
+    int y = yacimientoTocado(p);
+    if (y == -2) infraccion("robot en dos yacimientos a la vez");
+    if (y != yacPrevio) { yacPrevio = y; tEntradaYac = T; }
+    if (y >= 0 && T - tEntradaYac > 20000) infraccion("más de 20 s en un yacimiento");
+  }
+}
+
+// Guion de órdenes del gobernador: se envía "en paralelo" al firmware, como la
+// interfaz real (el latido PING sale cada 500 ms aunque el robot esté ocupado).
+static const std::vector<std::pair<uint32_t, std::string>>* guionActual = nullptr;
+static size_t iGuion = 0;
+static uint32_t tLimite = 0;
+static uint32_t tPing = 0;
+static bool enviarPing = true;
+static void gobernador() {
+  if (!guionActual) return;
+  while (iGuion < guionActual->size() && T >= (*guionActual)[iGuion].first) {
+    printf("[%7.2f s] >>> %s\n", T / 1000.0, (*guionActual)[iGuion].second.c_str());
+    Serial3.inyectar((*guionActual)[iGuion].second);   // por el Bluetooth
+    iGuion++;
+  }
+  if (enviarPing && T - tPing >= 500) { tPing = T; Serial3.inyectar("PING"); }
+  if (tLimite && T == tLimite) { printf("[%7.2f s] >>> FIN (límite de la simulación)\n", T / 1000.0); Serial3.inyectar("FIN"); }
+}
+
+uint32_t millis() {
+  T++;
+  paso();
+  gobernador();
+  return T;
+}
+void delay(uint32_t ms) { while (ms--) millis(); }
+
+// ---------------------------------------------------------------------------
+// Sensores
+// ---------------------------------------------------------------------------
+long simPulsos(int r) { return lround(pulsosR[r]); }
+void simFijarPulsos(int r, long p) {
+  if (r == R_PINZA) posPinza = p;   // poner a cero cambia la referencia
+  if (r == R_BRAZO) posBrazo = p;
+  pulsosR[r] = p;
+}
+void simPwm(int r, int pwm) { if (r >= 1 && r <= 4) pwmR[r] = pwm; }
+double simRumboGiroscopio() {
+  double a = fmod(H + giroDeriva, 360.0);
+  if (a > 180) a -= 360;
+  if (a < -180) a += 360;
+  return a;
+}
+bool simGiroscopioPresente() { return giroscopioPresente; }
+double simUltrasonido() { return 400; }
+uint8_t simSigueLineas() {
+  double ax, ay, bx, by;
+  delante(DIST_LINEA_CM, 0.7, ax, ay);
+  delante(DIST_LINEA_CM, -0.7, bx, by);
+  return (enLinea(ax, ay) ? 0 : 2) | (enLinea(bx, by) ? 0 : 1);
+}
+void simColor(uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& c) {
+  static const uint16_t REF[][4] = {
+    {420, 470, 400, 1300}, {900, 980, 860, 2700}, {60, 65, 60, 190},
+    {120, 260, 520, 900}, {1000, 850, 260, 2100}, {800, 200, 170, 1150},
+    {220, 520, 260, 1000}, {1000, 880, 300, 2200}, {1000, 450, 200, 1650}, {780, 210, 190, 1180}, {70, 75, 70, 220},
+  };
+  int clase;
+  double sx, sy;
+  delante(DIST_COLOR_CM, 0, sx, sy);
+  int cubo = -1;
+  for (auto& k : cubos)
+    if (k.vivo && (k.cogido || (fabs(k.x - sx) < 1.5 && fabs(k.y - sy) < 1.5))) cubo = k.tipo;
+  if (!brazoAbajo() && cubo < 0) clase = 0;
+  else if (cubo >= 0) clase = 3 + cubo;
+  else if (sx > 12.5 && sx < 27.5 && sy > 10 && sy < 25) clase = 6 + min(estadoReal(), 4);
+  else if (enLinea(sx, sy)) clase = 2;
+  else if (sy > 35 && sy < 75) clase = 1;
+  else clase = 0;
+  if (getenv("SIM_COLOR") && sx > 10 && sx < 30 && sy > 8 && sy < 27)
+    printf("[%7.2f s]   sensor color en (%.1f, %.1f) brazo=%.0f -> clase %d\n", T / 1000.0, sx, sy, posBrazo, clase);
+  auto ruido = [](uint16_t v) { return (uint16_t)max(0.0, v * azar(0.95, 1.05)); };
+  r = ruido(REF[clase][0]); g = ruido(REF[clase][1]); b = ruido(REF[clase][2]); c = ruido(REF[clase][3]);
+}
+
+// ---------------------------------------------------------------------------
+// Salida del robot: se muestran los eventos y, de vez en cuando, la telemetría
+// ---------------------------------------------------------------------------
+static std::string lineaSalida;
+static std::vector<std::string> eventos;
+size_t HardwareSerial::write(uint8_t c) {
+  if (id_ != 0) return 1;   // el mismo texto sale por los 3 puertos: se muestra una vez
+  if (c != '\n') { lineaSalida += (char)c; return 1; }
+  static uint32_t tTel = 0;
+  if (lineaSalida.rfind("EV ", 0) == 0) {
+    printf("[%7.2f s] %s\n", T / 1000.0, lineaSalida.c_str());
+    eventos.push_back(lineaSalida);
+  } else if (lineaSalida.rfind("TEL", 0) == 0 && getenv("SIM_TRAZA")) {
+    static std::string accPrev;
+    const char* a = strstr(lineaSalida.c_str(), " a=");
+    std::string acc = a ? std::string(a + 3, strcspn(a + 3, " ")) : "";
+    printf("[%7.2f s]   %s real(%.1f,%.1f,%.0f) brazo=%.0f pinza=%.0f\n", T / 1000.0, lineaSalida.c_str() + 4, X, Y, H, posBrazo, posPinza);
+    accPrev = acc;
+  } else if (lineaSalida.rfind("TEL", 0) == 0 && T - tTel >= 15000) {
+    tTel = T;
+    float ex = 0, ey = 0;
+    sscanf(strstr(lineaSalida.c_str(), " x=") + 3, "%f", &ex);
+    sscanf(strstr(lineaSalida.c_str(), " y=") + 3, "%f", &ey);
+    printf("[%7.2f s]     pose estimada (%.1f, %.1f) / real (%.1f, %.1f) -> error %.1f cm | estab real %.0f\n",
+           T / 1000.0, ex, ey, X, Y, hypot(ex - X, ey - Y), estab);
+  }
+  lineaSalida.clear();
+  return 1;
+}
+static bool hayEvento(const char* txt) {
+  for (auto& e : eventos) if (e.find(txt) != std::string::npos) return true;
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Escenarios
+// ---------------------------------------------------------------------------
+static bool terminado(const char* finTxt) {
+  return (finTxt && guionActual && iGuion >= guionActual->size() && hayEvento(finTxt)) || colapso;
+}
+static void ejecutar(uint32_t hasta, const std::vector<std::pair<uint32_t, std::string>>& guion, const char* finTxt) {
+  guionActual = &guion;
+  iGuion = 0;
+  tPing = 0;
+  tLimite = hasta;
+  while (T < hasta && !terminado(finTxt)) loop();
+  guionActual = nullptr;
+}
+
+static void reiniciarMundo(double estabInicial, bool autotest) {
+  T = 0;
+  cubos.clear();
+  eventos.clear();
+  infracciones = 0;
+  for (int i = 0; i < 3; i++) reponerEn[i] = 0;
+  for (int i = 0; i < 4; i++) construidas[i] = 0;
+  memset(pwmR, 0, sizeof pwmR);
+  memset(pulsosR, 0, sizeof pulsosR);
+  posPinza = posBrazo = 0;
+  giroDeriva = 0;
+  estab = estabInicial;
+  colapso = false;
+  // el mantenedor coloca el robot en la marca de salida (con un poco de error)
+  parametrosDefecto();
+  X = POSE_INICIAL_X + azar(-0.5, 0.5);
+  Y = POSE_INICIAL_Y + azar(-0.5, 0.5);
+  H = 90 + azar(-1.5, 1.5);
+  if (autotest) { colocarCubo(1); cubos.back().tipo = R_AGUA; tipoYac[1] = R_AGUA; }
+  else for (int i = 0; i < 3; i++) colocarCubo(i);
+  setup();
+  if (getenv("SIM_SIN_GIRO")) CFG.anchoVia = VIA / 0.85f;   // calibrado con un giro de 360°
+}
+
+static int puntos() {
+  const int e = min(estadoReal(), 4);
+  int p = 0;
+  for (int i = 0; i < 4; i++) p += construidas[i] * PUNTOS[i][e];
+  return p;
+}
+
+int main(int argc, char** argv) {
+  std::string modo = argc > 1 ? argv[1] : "todo";
+  if (argc > 2) rng.seed(atoi(argv[2]));
+  int fallos = 0;
+
+  if (modo == "autotest" || modo == "todo") {
+    printf("\n================ ESCENARIO AUTO-TEST ================\n");
+    reiniciarMundo(100, true);
+    ejecutar(3000 + 125000, {{1000, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}, {3000, "INICIO AUTOTEST"}}, "AUTOTEST_FIN");
+    bool enHabitat = false;
+    for (auto& c : cubos)
+      if (c.vivo && !c.cogido && fabs(c.x - zonaCX(Z_HABITAT)) <= 9.25 && fabs(c.y - ZONA_CY) <= 9.25) enHabitat = true;
+    const double dur = (T - 3000) / 1000.0;
+    const bool ok = hayEvento("AUTOTEST_FIN ok=1") && enHabitat && dur < 120 && infracciones == 0;
+    printf("\nRESULTADO AUTO-TEST: %s  (duración %.1f s, cubo en el Hábitat: %s, infracciones: %d)\n",
+           ok ? "OK" : "FALLO", dur, enHabitat ? "sí" : "no", infracciones);
+    if (!ok) fallos++;
+  }
+
+  if (modo == "partida" || modo == "todo") {
+    printf("\n================ ESCENARIO PARTIDA (6 min) ================\n");
+    reiniciarMundo(80, false);
+    ejecutar(3000 + 365000, {{1000, "CONF DUR=360 EST=80 ESTR=EQUILIBRADA YAC=???"}, {3000, "INICIO PARTIDA"},
+                             {90000, "PARADA"}, {96000, "REANUDAR"}}, "EV FIN");
+    int n = 0;
+    for (int i = 0; i < 4; i++) n += construidas[i];
+    printf("\nRESULTADO PARTIDA: %d infraestructuras (H=%d G=%d I=%d R=%d), estabilidad real %.0f (%s), "
+           "prosperidad %d, infracciones %d\n",
+           n, construidas[0], construidas[1], construidas[2], construidas[3], estab, nombreEstado(estadoReal()), puntos(), infracciones);
+    if (n == 0 || infracciones > 0) fallos++;
+  }
+  printf("\n%s\n", fallos ? "HAY FALLOS" : "TODO CORRECTO");
+  return fallos ? 1 : 0;
+}

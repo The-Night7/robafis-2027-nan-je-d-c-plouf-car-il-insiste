@@ -62,6 +62,7 @@ void tick();
 void paradaEmergencia(const __FlashStringHelper* motivo);
 void finEjecucion(const __FlashStringHelper* motivo);
 void reiniciarPose(float x, float y, float h);
+void reiniciarSesgoGiro();
 void marcarEnlace();
 uint32_t msRestantes();
 uint32_t msTranscurridos();
@@ -90,6 +91,7 @@ Res esperar(uint32_t ms);
 // --- Pinza ----------------------------------------------------------------------
 Res pinzaAbrir();
 Res pinzaCerrar();
+bool pinzaTieneCubo();    // tras cerrar: la pinza se ha bloqueado antes del final
 
 // --- Brazo ----------------------------------------------------------------------
 Res brazoSubir();

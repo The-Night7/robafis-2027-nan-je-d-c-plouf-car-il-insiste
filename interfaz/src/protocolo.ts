@@ -90,7 +90,11 @@ export interface Evento {
   campos: Record<string, string>;
 }
 
-export type Mensaje = { clase: "TEL"; tel: Telemetria } | { clase: "EV"; ev: Evento } | { clase: "TXT"; texto: string };
+export type Mensaje =
+  | { clase: "TEL"; tel: Telemetria }
+  | { clase: "EV"; ev: Evento }
+  | { clase: "SEN"; sen: Record<string, string> }
+  | { clase: "TXT"; texto: string };
 
 function pares(tokens: string[]): Record<string, string> {
   const r: Record<string, string> = {};
@@ -127,6 +131,7 @@ export function analizarLinea(linea: string): Mensaje {
     };
     return { clase: "TEL", tel };
   }
+  if (tokens[0] === "SEN") return { clase: "SEN", sen: pares(tokens.slice(1)) };
   if (tokens[0] === "EV" && tokens.length >= 2) {
     return { clase: "EV", ev: { tipo: tokens[1], campos: pares(tokens.slice(2)) } };
   }
@@ -165,6 +170,12 @@ export function describirEvento(ev: Evento): string {
     case "PRUEBA": return `Prueba: ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ")}`;
     case "ESTADO": return `Estado: ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ")}`;
     case "RECHAZADO": return `Orden rechazada (${c.txt})`;
+    case "PARAM_OK": return "Parámetros guardados en el robot";
+    case "PARAM_ERR": return `Parámetro rechazado (${c.nombre ?? c.txt ?? ""})`;
+    case "MOVIDO": return `Motor ${c.motor}: ${c.pulsos} pulsos (posición ${c.posicion})`;
+    case "GIRO_AUTO": return c.giroscopio === "0" ? "Giroscopio no detectado"
+      : `Giroscopio: giro medido ${c.delta}°, signo ${c.signo}${c.cambiado === "1" ? " (corregido)" : ""}${c.fiable === "0" ? " — el robot apenas giró" : ""}`;
+    case "CERO_OK": return "Posición de referencia fijada";
     default: return `${ev.tipo} ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ")}`;
   }
 }

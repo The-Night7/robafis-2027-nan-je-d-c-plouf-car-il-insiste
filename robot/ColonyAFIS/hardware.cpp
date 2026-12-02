@@ -20,6 +20,8 @@ static long leerPulsos(MeEncoderOnBoard& e) {
   return p;
 }
 
+static bool encPreparados = false;
+
 static void prepararEncoder(MeEncoderOnBoard& e, uint8_t slot, void (*isr)()) {
   e.reset(slot);
   attachInterrupt(e.getIntNum(), isr, RISING);
@@ -73,13 +75,39 @@ static bool tcsLeer(uint8_t reg, uint8_t* buf, uint8_t n) {
 #endif
 
 // ---------------------------------------------------------------------------
-void hwIniciar() {
+bool hwRanurasValidas() {
+  const int8_t s[4] = {SLOT_MOTOR_IZQ, SLOT_MOTOR_DER, SLOT_PINZA, SLOT_BRAZO};
+  for (uint8_t i = 0; i < 4; i++) {
+    if (s[i] < 1 || s[i] > 4) return false;
+    for (uint8_t j = 0; j < i; j++) if (s[i] == s[j]) return false;
+  }
+  return true;
+}
+
+// (Re)asigna cada motor a su ranura (1B..4B). Se puede llamar en caliente.
+bool hwConfigurarRanuras() {
+  if (!hwRanurasValidas()) return false;
+  if (encPreparados) {
+    hwParar(); hwPinzaPwm(0); hwBrazoPwm(0);
+    detachInterrupt(encIzq.getIntNum());
+    detachInterrupt(encDer.getIntNum());
+    detachInterrupt(encPinza.getIntNum());
+    detachInterrupt(encBrazo.getIntNum());
+  }
   prepararEncoder(encIzq, SLOT_MOTOR_IZQ, isrIzq);
   prepararEncoder(encDer, SLOT_MOTOR_DER, isrDer);
   prepararEncoder(encPinza, SLOT_PINZA, isrPinza);
-#if USAR_BRAZO
   prepararEncoder(encBrazo, SLOT_BRAZO, isrBrazo);
-#endif
+  encPreparados = true;
+  return true;
+}
+
+void hwIniciar() {
+  if (!hwConfigurarRanuras()) {   // parámetros incoherentes: valores por defecto
+    CFG.slotIzq = DEF_SLOT_MOTOR_IZQ; CFG.slotDer = DEF_SLOT_MOTOR_DER;
+    CFG.slotPinza = DEF_SLOT_PINZA; CFG.slotBrazo = DEF_SLOT_BRAZO;
+    hwConfigurarRanuras();
+  }
 
   // PWM a ~970 Hz como el firmware MegaPi de Makeblock
   TCCR1A = _BV(WGM10);
@@ -152,7 +180,11 @@ void hwActualizar() {
 #endif
 }
 
+static bool motoresParados = true;
+bool hwMotoresParados() { return motoresParados; }
+
 void hwMotores(int izq, int der) {
+  motoresParados = (izq == 0 && der == 0);
   encIzq.setMotorPwm(constrain(izq, -255, 255) * SENTIDO_MOTOR_IZQ);
   encDer.setMotorPwm(constrain(der, -255, 255) * SENTIDO_MOTOR_DER);
 }
@@ -161,14 +193,34 @@ long hwPulsosIzq() { return leerPulsos(encIzq) * SENTIDO_COD_IZQ; }
 long hwPulsosDer() { return leerPulsos(encDer) * SENTIDO_COD_DER; }
 
 void hwPinzaPwm(int pwm) { encPinza.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_PINZA); }
-long hwPulsosPinza() { return leerPulsos(encPinza) * SENTIDO_PINZA; }
-#if USAR_BRAZO
-void hwBrazoPwm(int pwm) { encBrazo.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_BRAZO); }
-long hwPulsosBrazo() { return leerPulsos(encBrazo) * SENTIDO_BRAZO; }
-#else
-void hwBrazoPwm(int) {}
-long hwPulsosBrazo() { return 0; }
-#endif
+long hwPulsosPinza() { return leerPulsos(encPinza) * SENTIDO_COD_PINZA; }
+void hwBrazoPwm(int pwm) { if (USAR_BRAZO) encBrazo.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_BRAZO); }
+long hwPulsosBrazo() { return leerPulsos(encBrazo) * SENTIDO_COD_BRAZO; }
+
+static MeEncoderOnBoard& encDe(uint8_t m) {
+  switch (m) { case MOT_IZQ: return encIzq; case MOT_DER: return encDer; case MOT_PINZA: return encPinza; default: return encBrazo; }
+}
+void hwCero(uint8_t m) {
+  noInterrupts();
+  encDe(m).setPulsePos(0);
+  interrupts();
+}
+void hwMotorPwm(uint8_t m, int pwm) {
+  switch (m) {
+    case MOT_IZQ: encIzq.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_MOTOR_IZQ); break;
+    case MOT_DER: encDer.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_MOTOR_DER); break;
+    case MOT_PINZA: hwPinzaPwm(pwm); break;
+    default: encBrazo.setMotorPwm(constrain(pwm, -255, 255) * SENTIDO_BRAZO); break;
+  }
+}
+long hwPulsos(uint8_t m) {
+  switch (m) {
+    case MOT_IZQ: return hwPulsosIzq();
+    case MOT_DER: return hwPulsosDer();
+    case MOT_PINZA: return hwPulsosPinza();
+    default: return hwPulsosBrazo();
+  }
+}
 
 float hwDistanciaUS() { return distUS; }
 uint8_t hwLinea() { return estadoLinea; }

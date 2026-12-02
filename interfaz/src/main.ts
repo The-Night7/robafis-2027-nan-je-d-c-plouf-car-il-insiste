@@ -4,6 +4,7 @@
 import { conectarBle, conectarSerie, UUIDS_BLE_DEFECTO, type Enlace, type UuidsBle } from "./conexion";
 import { crearSimulador } from "./simulador";
 import { Mapa } from "./mapa";
+import { crearPuesta } from "./puesta";
 import {
   analizarLinea, describirEvento, prosperidad, COSTE, INFRAS, NOMBRE_ESTADO, NOMBRE_INFRA, NOMBRE_RECURSO,
   PUNTOS, ESTADOS, RECURSOS, type EstadoTerritorio, type Evento, type Modo, type Telemetria,
@@ -27,12 +28,12 @@ const mapa = new Mapa($<HTMLCanvasElement>("mapa"));
 // Utilidades
 // -----------------------------------------------------------------------------
 let temporizadorAviso = 0;
-function avisar(txt: string) {
+function avisar(txt: string, ms = 4500) {
   const a = $("aviso");
   a.textContent = txt;
   a.hidden = false;
   clearTimeout(temporizadorAviso);
-  temporizadorAviso = window.setTimeout(() => (a.hidden = true), 4500);
+  temporizadorAviso = window.setTimeout(() => (a.hidden = true), ms);
 }
 
 function mmss(s: number) {
@@ -74,12 +75,14 @@ function recibir(linea: string) {
     pintar();
     return;
   }
+  if (m.clase === "SEN") { puesta.alSensores(m.sen); return; }
   bruto(linea);
   if (m.clase === "EV") alEvento(m.ev);
 }
 
 function alEvento(ev: Evento) {
   const c = ev.campos;
+  if (puesta.alEvento(ev)) return;   // parámetros: no van al diario
   switch (ev.tipo) {
     case "INICIO":
       Object.keys(bonus).forEach((k) => (bonus[k as keyof typeof bonus] = false));
@@ -229,12 +232,23 @@ async function conectar(tipo: "serie" | "ble" | "sim") {
     ultimoTel = performance.now();
     avisar(`Conectado: ${enlace.nombre}`);
     setTimeout(() => enviar("ESTADO"), 400);
+    puesta.alConectar();
+    // Diagnóstico: conectado pero sin telemetría
+    const enlaceActual = enlace;
+    setTimeout(() => {
+      if (enlace === enlaceActual && performance.now() - ultimoTel > 4000 && !tel) {
+        avisar("Conectado, pero el robot no envía datos. Comprueba: firmware cargado, robot encendido, " +
+          "Monitor serie de Arduino cerrado, y para Bluetooth: módulo enchufado en la MegaPi.", 12000);
+      }
+    }, 4500);
   } catch (e) {
     const err = e as Error;
     if (err.name !== "NotFoundError") avisar(`No se pudo conectar: ${err.message}`);
   }
   pintar();
 }
+
+const puesta = crearPuesta(enviar, avisar, () => enlace !== null && (modo === "REPOSO" || modo === "FIN"));
 
 // Latido: el robot se pone en pausa si no recibe nada durante 3 s (FAQ 18)
 setInterval(() => { if (enlace) enlace.enviar("PING").catch(() => undefined); }, 500);
@@ -296,7 +310,6 @@ $("btn-conf").addEventListener("click", () => { const c = ordenConf(); if (c) en
 $("btn-partida").addEventListener("click", () => iniciar("PARTIDA"));
 $("btn-autotest").addEventListener("click", () => iniciar("AUTOTEST"));
 $("btn-parada").addEventListener("click", parada);
-$("btn-p-parar").addEventListener("click", parada);
 $("btn-reanudar").addEventListener("click", () => enviar("REANUDAR"));
 $("btn-reanudar-col").addEventListener("click", () => enviar("REANUDAR COLONIA"));
 $("btn-fin").addEventListener("click", () => {
@@ -317,6 +330,7 @@ document.querySelectorAll<HTMLButtonElement>(".pestana").forEach((b) =>
     document.querySelectorAll(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
     $("vista-partido").hidden = b.dataset.pestana !== "partido";
     $("vista-mantenimiento").hidden = b.dataset.pestana !== "mantenimiento";
+    if (enlace) puesta.alMostrar(b.dataset.pestana === "mantenimiento");
     $("bruto").textContent = lineasBrutas.join("\n");
   }));
 
@@ -335,16 +349,8 @@ $("botones-cal").replaceChildren(...CLASES.map(([id, nombre, color]) => {
   b.addEventListener("click", () => enviar(`CAL ${id}`));
   return b;
 }));
-$("btn-leer-color").addEventListener("click", () => enviar("COLOR"));
 $("btn-refs").addEventListener("click", () => enviar("REFS"));
 $("btn-borrar-cal").addEventListener("click", () => { if (confirm("¿Borrar la calibración de colores?")) enviar("BORRAR_CAL"); });
-$("btn-p-avanzar").addEventListener("click", () => enviar(`PRUEBA AVANZAR ${$<HTMLInputElement>("p-dist").value}`));
-$("btn-p-girar").addEventListener("click", () => enviar(`PRUEBA GIRAR ${$<HTMLInputElement>("p-ang").value}`));
-$("btn-p-abrir").addEventListener("click", () => enviar("PRUEBA PINZA ABRIR"));
-$("btn-p-cerrar").addEventListener("click", () => enviar("PRUEBA PINZA CERRAR"));
-$("btn-p-giro").addEventListener("click", () => enviar("PRUEBA GIROSCOPIO"));
-$("btn-p-subir").addEventListener("click", () => enviar("PRUEBA BRAZO SUBIR"));
-$("btn-p-bajar").addEventListener("click", () => enviar("PRUEBA BRAZO BAJAR"));
 $("form-terminal").addEventListener("submit", (e) => {
   e.preventDefault();
   const i = $<HTMLInputElement>("terminal");

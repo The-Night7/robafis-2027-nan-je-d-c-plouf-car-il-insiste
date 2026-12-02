@@ -47,6 +47,52 @@ static void ejecutarPrueba() {
       evento(F("PRUEBA"));
       OUT.print(F(" brazo_pulsos=")); OUT.print(hwPulsosBrazo());
       break;
+    case 6: {   // MOVER: movimiento manual de un motor, devuelve los pulsos medidos
+      const long p0 = hwPulsos(P.motor);
+      const float h0 = hwRumboGiro();
+      const uint32_t t0 = millis();
+      while (millis() - t0 < P.ms) {
+        tick();
+        if (g_abortar) break;
+        hwMotorPwm(P.motor, P.pwm);
+      }
+      hwMotorPwm(P.motor, 0);
+      esperar(150);   // inercia
+      evento(F("MOVIDO"));
+      OUT.print(F(" motor="));
+      OUT.print(P.motor == MOT_IZQ ? F("IZQ") : P.motor == MOT_DER ? F("DER") : P.motor == MOT_PINZA ? F("PINZA") : F("BRAZO"));
+      OUT.print(F(" pwm=")); OUT.print(P.pwm);
+      OUT.print(F(" pulsos=")); OUT.print(hwPulsos(P.motor) - p0);
+      OUT.print(F(" posicion=")); OUT.print(hwPulsos(P.motor));
+      OUT.print(F(" giro=")); OUT.print(hwRumboGiro() - h0, 1);
+      break;
+    }
+    case 7: {   // AUTO GIRO: giro a la izquierda con las orugas, sin usar el giroscopio
+      if (!hwGiroPresente()) { evento(F("GIRO_AUTO")); OUT.print(F(" giroscopio=0")); break; }
+      const float h0 = hwRumboGiro();
+      const uint32_t t0 = millis();
+      while (millis() - t0 < 500) {
+        tick();
+        if (g_abortar) break;
+        hwMotores(-130, 130);
+      }
+      hwParar();
+      esperar(300);
+      const float d = hwRumboGiro() - h0;
+      bool cambiado = false;
+      if (fabs(d) > 5 && d < 0) {   // debería crecer al girar a la izquierda
+        CFG.signoGiro = -CFG.signoGiro;
+        parametrosGuardar();
+        cambiado = true;
+      }
+      reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
+      evento(F("GIRO_AUTO"));
+      OUT.print(F(" giroscopio=1 delta=")); OUT.print(d, 1);
+      OUT.print(F(" signo=")); OUT.print(CFG.signoGiro);
+      OUT.print(F(" cambiado=")); OUT.print(cambiado ? 1 : 0);
+      OUT.print(F(" fiable=")); OUT.print(fabs(d) > 5 ? 1 : 0);
+      break;
+    }
     case 4:
       hwGiroCalibrar();
       reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
@@ -66,6 +112,7 @@ void setup() {
   Serial2.begin(BAUDIOS);
 #endif
   Serial3.begin(BAUDIOS);
+  parametrosCargar();   // ajustes guardados desde la interfaz
   hwIniciar();
   colorIniciar();
   nucleoIniciar();

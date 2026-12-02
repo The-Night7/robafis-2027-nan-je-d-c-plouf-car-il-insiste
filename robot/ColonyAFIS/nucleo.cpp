@@ -10,6 +10,7 @@ Salida OUT;
 // Definidos en comandos.cpp / mundo.cpp
 void comandosLeer();
 void telemetriaEnviar();
+void sensoresEnviar();
 void mundoParadaEmergencia();
 
 // ---------------------------------------------------------------------------
@@ -33,12 +34,43 @@ void aviso(const __FlashStringHelper* txt) { evento(F("AVISO")); OUT.print(F(" t
 static long pIzqPrev = 0, pDerPrev = 0;
 static float rumboOffset = 0;
 
+// Rumbo del giroscopio corregido de su deriva. Cada vez que las orugas están
+// paradas se mide la velocidad aparente de giro (debería ser 0) y se usa como
+// estimación del sesgo, que se resta en todo momento.
+static float giroCorr = 0, giroPrev = 0, sesgo = 0;
+static uint32_t tGiroPrev = 0, tParado = 0, tVentana = 0;
+static float acumVentana = 0;
+
+static void actualizarGiroCorregido() {
+  const uint32_t ahora = millis();
+  const float g = hwRumboGiro();
+  const float d = g - giroPrev;
+  const float dt = (ahora - tGiroPrev) / 1000.0f;
+  giroPrev = g;
+  tGiroPrev = ahora;
+  giroCorr += d - sesgo * dt;
+  if (!hwMotoresParados()) { tParado = ahora; tVentana = 0; return; }
+  if (ahora - tParado < 400) return;                 // esperar a que se calme
+  if (!tVentana) { tVentana = ahora; acumVentana = 0; return; }
+  acumVentana += d;
+  if (ahora - tVentana >= 1000) {
+    const float vel = acumVentana * 1000.0f / (ahora - tVentana);
+    if (fabs(vel) < 2.0f) sesgo = 0.7f * sesgo + 0.3f * vel;
+    tVentana = ahora;
+    acumVentana = 0;
+  }
+}
+
 void reiniciarPose(float x, float y, float h) {
   R.pose = {x, y, h};
   pIzqPrev = hwPulsosIzq();
   pDerPrev = hwPulsosDer();
-  rumboOffset = h - hwRumboGiro();
+  giroPrev = hwRumboGiro();
+  tGiroPrev = millis();
+  rumboOffset = h - giroCorr;
 }
+
+void reiniciarSesgoGiro() { sesgo = 0; }
 
 static void odometria() {
   long pI = hwPulsosIzq(), pD = hwPulsosDer();
@@ -46,7 +78,8 @@ static void odometria() {
   float dD = (pD - pDerPrev) * CM_POR_PULSO;
   pIzqPrev = pI;
   pDerPrev = pD;
-  float hNuevo = hwGiroPresente() ? hwRumboGiro() + rumboOffset
+  actualizarGiroCorregido();
+  float hNuevo = hwGiroPresente() ? giroCorr + rumboOffset
                                   : R.pose.h + (dD - dI) / ANCHO_VIA_CM * RAD_TO_DEG;
   float hMedio = (R.pose.h + hNuevo) * 0.5f * DEG_TO_RAD;
   float d = (dI + dD) * 0.5f;
@@ -120,6 +153,13 @@ static void vigilarLineas() {
     paradaEmergencia(F("LINEA_LIMITE"));
     return;
   }
+  // 1b) Línea negra donde el mapa no espera ninguna (y fuera de yacimientos y
+  //     zonas, donde un cubo o la tarjeta pueden parecer oscuros): la posición
+  //     estimada es falsa, el robot está perdido -> parada por seguridad.
+  if (!lineaConocidaCerca(sx, sy, 6.0f) && !enZonaConObjetos(sx, sy)) {
+    paradaEmergencia(F("LINEA_INESPERADA"));
+    return;
+  }
   if (!flanco) return;
 
   // 2) Recalibración de y con las líneas horizontales conocidas (rumbo casi vertical)
@@ -183,6 +223,7 @@ void tick() {
   odometria();
   seguridad();
   telemetriaEnviar();
+  sensoresEnviar();
   if (R.modo != M_MARCHA && R.escenario != E_PRUEBA) hwParar();
 }
 
@@ -374,11 +415,16 @@ Res acercarA(float px, float py, float adelante, int8_t zonaDestino, float& tx, 
   tx = mejorX;
   ty = Y_PASILLO;
   if (mejorC >= 1e5) { aviso(F("sin_trayecto_seguro")); return RES_OBSTACULO; }
+  (void)ex; (void)ey;
   Res r = porPasilloA(tx);
   if (r != RES_OK) return r;
-  r = girarA(atan2(ey - R.pose.y, ex - R.pose.x) * RAD_TO_DEG);
+  // Se apunta al objetivo desde la posición REAL estimada (no desde el punto de
+  // giro teórico): así el punto "adelante" cae exactamente sobre (px, py).
+  r = girarA(atan2(py - R.pose.y, px - R.pose.x) * RAD_TO_DEG);
   if (r != RES_OK) return r;
-  return avanzar(hypot(ex - R.pose.x, ey - R.pose.y), PWM_LENTO + 25, F_IGNORAR_US);
+  const float d = hypot(px - R.pose.x, py - R.pose.y) - adelante;
+  if (d <= 0.3f) return RES_OK;
+  return avanzar(d, PWM_LENTO + 25, F_IGNORAR_US);
 }
 
 Res volverA(float tx, float ty) {
@@ -417,6 +463,12 @@ static Res moverPinza(bool cerrar) {
   return RES_OK;
 }
 
+bool pinzaTieneCubo() {
+  const long umbral = (PINZA_PULSOS_CIERRE + PINZA_PULSOS_CUBO) / 2;
+  const long p = hwPulsosPinza();
+  return p > PINZA_PULSOS_CUBO / 3 && p < umbral;
+}
+
 Res pinzaAbrir() { return moverPinza(false); }
 Res pinzaCerrar() { return moverPinza(true); }
 
@@ -424,7 +476,7 @@ Res pinzaCerrar() { return moverPinza(true); }
 // Brazo (posición por codificador; 0 = arriba al encender)
 // ---------------------------------------------------------------------------
 static Res moverBrazo(bool bajar) {
-#if USAR_BRAZO
+  if (USAR_BRAZO) {
   const long objetivo = bajar ? BRAZO_PULSOS_BAJAR : 0;
   const uint32_t t0 = millis();
   uint32_t tMov = millis();
@@ -441,7 +493,7 @@ static Res moverBrazo(bool bajar) {
     hwBrazoPwm(e > 0 ? pwm : -pwm);
   }
   hwBrazoPwm(bajar ? 0 : -BRAZO_PWM_SOSTENER);
-#endif
+  }
   R.brazoBajado = bajar;
   return RES_OK;
 }
