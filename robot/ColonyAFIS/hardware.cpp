@@ -1,6 +1,6 @@
 #include "hardware.h"
 #include "config.h"
-#include <MeMegaPi.h>
+#include "src/makeblock/MeMegaPi.h"
 #include <Wire.h>
 
 // ---------------------------------------------------------------------------

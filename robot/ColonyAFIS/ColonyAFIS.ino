@@ -2,7 +2,7 @@
 //  ColonyAFIS — Robot recolector autónomo — ROBAFIS 2026
 //  Placa MegaPi (mBot Ultimate 2.0). Ver README.md en la raíz del repositorio.
 // =============================================================================
-#include <MeMegaPi.h>
+#include "src/makeblock/MeMegaPi.h"
 #include "config.h"
 #include "nucleo.h"
 #include "hardware.h"

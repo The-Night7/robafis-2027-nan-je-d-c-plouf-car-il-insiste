@@ -32,7 +32,10 @@ genérico, poner `TIPO_SENSOR_COLOR 2`.
 
 ### Compilar y cargar
 
-Con PlatformIO (descarga sola la librería Makeblock):
+La librería Makeblock va **incluida** en `robot/ColonyAFIS/src/makeblock/` (GPL v2, ver
+`LEEME.md` en esa carpeta): no hay que instalar nada.
+
+Con PlatformIO:
 
 ```bash
 cd robot
@@ -42,8 +45,9 @@ cd robot
 pio run -t upload
 ```
 
-Con el IDE de Arduino: instalar la librería *Makeblock-Libraries*, abrir
-`robot/ColonyAFIS/ColonyAFIS.ino`, placa **Arduino Mega 2560**.
+Con el IDE de Arduino: abrir `robot/ColonyAFIS/ColonyAFIS.ino` (copiar siempre la carpeta
+`ColonyAFIS` entera, con su subcarpeta `src`), placa **Arduino Mega or Mega 2560**, procesador
+**ATmega2560**, y *Subir*.
 
 ### Puesta a punto (una vez, en este orden)
 
