@@ -10,6 +10,8 @@
 static bool activo = false;
 static bool manual = false;                // pilotaje con mando en curso
 static uint32_t tManual = 0;
+static int16_t actObj[4] = {0, 0, 0, 0}, actPwm[4] = {0, 0, 0, 0};   // pinza / brazo con el mando
+static uint32_t tAct[4] = {0, 0, 0, 0};
 static float refI = 0, refD = 0;           // consignas (cm/s)
 static float vI = 0, vD = 0, wGiro = 0;    // medidas filtradas
 static float intI = 0, intD = 0;           // integrales del regulador PI
@@ -104,14 +106,46 @@ void manualVel(float v, float w) {
 }
 
 void manualDetener() {
+  for (uint8_t m = 0; m < 4; m++) { actObj[m] = 0; if (actPwm[m]) { actPwm[m] = 0; hwMotorPwm(m, 0); } }
   if (!manual) return;
   manual = false;
   orugasParar();
 }
 
-bool manualActivo() { return manual; }
+bool manualActivo() { return manual || actPwm[MOT_PINZA] || actPwm[MOT_BRAZO]; }
+
+void manualActuador(uint8_t m, int pwm) {
+  if (m != MOT_PINZA && m != MOT_BRAZO) return;
+  actObj[m] = constrain(pwm, -255, 255);
+  tAct[m] = millis();
+  if (m == MOT_BRAZO) estadoBrazo = BR_MOVIENDO;
+  else estadoPinza = PZ_MOVIENDO;
+}
+
+// Aplica las consignas de la pinza y del brazo con una rampa (sin tirones)
+static void actuadoresManuales() {
+  static uint32_t t = 0;
+  if (millis() - t < 15) return;
+  t = millis();
+  for (uint8_t m = MOT_PINZA; m <= MOT_BRAZO; m++) {
+    if (!actObj[m] && !actPwm[m]) continue;
+    if (millis() - tAct[m] > 350) actObj[m] = 0;            // el mando ya no envía nada
+    const int16_t paso = actObj[m] == 0 ? 40 : 14;           // frena más deprisa que acelera
+    actPwm[m] += constrain(actObj[m] - actPwm[m], -paso, paso);
+    // la zona muerta del motor se salta de golpe (si no, unos ms sin moverse)
+    if (actObj[m] && abs(actPwm[m]) < 70) actPwm[m] = actObj[m] > 0 ? 70 : -70;
+    if (!actObj[m] && abs(actPwm[m]) < 70) actPwm[m] = 0;
+    hwMotorPwm(m, actPwm[m]);
+    if (!actPwm[m]) {   // parado: estado según la posición
+      const long p = hwPulsos(m);
+      if (m == MOT_BRAZO) estadoBrazo = p < 40 ? BR_ARRIBA : p > BRAZO_PULSOS_BAJAR - 60 ? BR_ABAJO : BR_DESCONOCIDO;
+      else estadoPinza = p < 40 ? PZ_ABIERTA : PZ_DESCONOCIDA;
+    }
+  }
+}
 
 void vigilarManual() {
+  actuadoresManuales();
   if (!manual) return;
   if (millis() - tManual > 300 || (fabs(velIzq()) < 0.5f && fabs(velDer()) < 0.5f && millis() - tManual > 150 && refI == 0 && refD == 0)) {
     manualDetener();

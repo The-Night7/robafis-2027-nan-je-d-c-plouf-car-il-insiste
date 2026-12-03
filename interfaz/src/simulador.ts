@@ -237,6 +237,8 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
       case "SENSORES":
         flujo = resto[0] === "1";
         return;
+      case "ACTUADOR":
+        return;
       case "MOVER": {
         const m = (resto[0] ?? "").toUpperCase();
         const pwm = Number(resto[1] ?? 0), ms = Number(resto[2] ?? 300);

@@ -50,6 +50,8 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
   let previos: boolean[] = [];
   let ultimoEnvio = 0;
   let ultimoBrazo = 0;
+  let brazoActivo = false;
+  let pinzaActiva = false;
   let enMovimiento = false;
   const teclas = new Set<string>();
 
@@ -128,13 +130,30 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
       if (enReposo() && activo()) {
         if (pulsado(B_A)) enviar("PRUEBA PINZA CERRAR");
         if (pulsado(B_X)) enviar("PRUEBA PINZA ABRIR");
-        // Brazo: se mueve MIENTRAS se mantiene pulsado (orden repetida cada 120 ms;
-        // al soltar, el motor se para solo). PWM > 0 = bajar.
+        // Brazo y pinza: consigna CONTINUA mientras se mantiene (el robot aplica una
+        // rampa y no se para entre órdenes; si dejan de llegar, se para en 0,35 s).
+        // Brazo: cruceta / Y / LB / RB a velocidad fija, o palanca derecha proporcional.
+        // Pinza: gatillos RT (cerrar) / LT (abrir), proporcionales. PWM > 0 = bajar / cerrar.
+        const pad = indice !== null ? navigator.getGamepads()[indice] : null;
         const sube = mantenido(B_ARRIBA) || mantenido(V_ARRIBA) || mantenido(B_Y) || mantenido(B_LB);
         const baja = mantenido(B_ABAJO) || mantenido(V_ABAJO) || mantenido(B_RB);
-        if ((sube || baja) && !(sube && baja) && t - ultimoBrazo > 120) {
+        let brazo = sube && !baja ? -190 : baja && !sube ? 150 : 0;
+        if (!brazo && pad && pad.mapping === "standard") {
+          const ry = pad.axes[3] ?? 0;
+          if (Math.abs(ry) > 0.2) brazo = Math.round(ry > 0 ? ry * 170 : ry * 220);   // ↑ = subir
+        }
+        let pinza = 0;
+        if (pad && pad.mapping === "standard") {
+          const rt = pad.buttons[7]?.value ?? 0, lt = pad.buttons[6]?.value ?? 0;
+          if (rt > 0.1) pinza = Math.round(80 + rt * 140);
+          else if (lt > 0.1) pinza = -Math.round(80 + lt * 140);
+        }
+        if (t - ultimoBrazo > 100) {
           ultimoBrazo = t;
-          enviar(`MOVER BRAZO ${sube ? -190 : 150} 160 S`).catch(() => undefined);
+          if (brazo || brazoActivo) enviar(`ACTUADOR BRAZO ${brazo}`).catch(() => undefined);
+          if (pinza || pinzaActiva) enviar(`ACTUADOR PINZA ${pinza}`).catch(() => undefined);
+          brazoActivo = brazo !== 0;   // tras soltar se envía un último 0
+          pinzaActiva = pinza !== 0;
         }
         const mueve = Math.abs(v) > 0.3 || Math.abs(w) > 2;
         if ((mueve || enMovimiento) && t - ultimoEnvio > 100) {

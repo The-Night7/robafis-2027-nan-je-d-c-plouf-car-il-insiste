@@ -296,7 +296,11 @@ void simFijarPulsos(int r, long p) {   // poner a cero cambia la referencia del 
   if (r == R_BRAZO) offBrazo = posBrazo - p;
   pulsosR[r] = p;
 }
-void simPwm(int r, int pwm) { if (r >= 1 && r <= 4) pwmR[r] = pwm; }
+static int cortesBrazo = 0;   // veces que el motor del brazo pasa a 0 (tirones)
+void simPwm(int r, int pwm) {
+  if (r == R_BRAZO && pwm == 0 && pwmR[r] != 0) cortesBrazo++;
+  if (r >= 1 && r <= 4) pwmR[r] = pwm;
+}
 double simRumboGiroscopio() {
   double a = fmod(H + giroDeriva, 360.0);
   if (a > 180) a -= 360;
@@ -539,6 +543,27 @@ int main(int argc, char** argv) {
            recorrido, deriva, giro, movido);
     const bool ok = recorrido > 20 && recorrido < 34 && fabs(deriva) < 4 && giro > 70 && giro < 115 && movido < 0.5 && rechazado;
     printf("\nRESULTADO MANUAL: %s\n", ok ? "OK" : "FALLO");
+    if (!ok) fallos++;
+  }
+  if (modo == "tirones") {
+    printf("\n================ BRAZO: SUAVIDAD CON EL MANDO ================\n");
+    reiniciarMundo(80, true);
+    ejecutar(4000, {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}}, nullptr);
+    const char* orden = getenv("SIM_ORDEN_BRAZO") ? getenv("SIM_ORDEN_BRAZO") : "ACTUADOR BRAZO 150";
+    if (strchr(orden, '-')) ejecutar(T + 3000, {{T + 10, "PRUEBA BRAZO BAJAR"}}, nullptr);   // para poder subir
+    std::vector<std::pair<uint32_t, std::string>> g;
+    uint32_t t = T + 10;
+    while (t < T + 2000) { g.push_back({t, orden}); t += (uint32_t)azar(90, 180); }
+    cortesBrazo = 0;
+    const double b0 = posBrazo;
+    ejecutar(T + 2000, g, nullptr);
+    const int cortes = cortesBrazo;
+    const double recorrido = fabs(posBrazo - b0);
+    ejecutar(T + 800, {}, nullptr);   // al soltar: debe pararse
+    const bool parado = pwmR[R_BRAZO] == 0;
+    printf("  2 s mantenido: %d paradas del motor, recorrido %.0f pulsos, parado al soltar: %s\n", cortes, recorrido, parado ? "sí" : "no");
+    const bool ok = cortes <= 1 && recorrido > 300 && parado;
+    printf("\nRESULTADO TIRONES: %s\n", ok ? "OK" : "FALLO");
     if (!ok) fallos++;
   }
   if (modo == "brazo") {

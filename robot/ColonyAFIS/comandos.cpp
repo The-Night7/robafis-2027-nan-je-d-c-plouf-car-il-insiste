@@ -18,6 +18,7 @@
 //    AUTO MOTORES                 mide el modelo de cada oruga (el robot avanza ~30 cm)
 //    REFERENCIAR                  brazo arriba y pinza abierta contra sus topes (posición 0)
 //    MANUAL <v cm/s> <w °/s>      pilotaje con mando (repetir cada <300 ms, si no se para)
+//    ACTUADOR PINZA|BRAZO <pwm>   pinza / brazo con el mando (repetir cada <350 ms; + = cerrar / bajar)
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
 //    PARADA                  parada de emergencia
 //    REANUDAR [COLONIA]      reanudación (COLONIA = el mantenedor lo ha recolocado
@@ -319,6 +320,12 @@ static void procesar(char* linea) {
   }
   else if (!strcmp(orden, "AUTO")) P.prueba = !strncasecmp(resto, "MOTORES", 7) ? 8 : 7;
   else if (!strcmp(orden, "REFERENCIAR")) P.prueba = 9;
+  else if (!strcmp(orden, "ACTUADOR")) {
+    char* nom = strtok(resto, " ");
+    char* spwm = strtok(nullptr, " ");
+    const int8_t m = motorDeNombre(nom);
+    if (m == MOT_PINZA || m == MOT_BRAZO) manualActuador(m, spwm ? atoi(spwm) : 0);
+  }
   else if (!strcmp(orden, "MANUAL")) {
     char* sv = strtok(resto, " ");
     char* sw = strtok(nullptr, " ");

@@ -26,6 +26,9 @@ float velGiro();                          // velocidad de giro medida (°/s, + =
 // en 300 ms el robot se para solo (mando desconectado, pérdida de enlace...).
 void manualVel(float v, float w);
 void manualDetener();
+// Pinza / brazo con el mando: PWM mantenido (con rampa) mientras lleguen órdenes;
+// parada si no llega ninguna en 350 ms. + = cerrar / bajar.
+void manualActuador(uint8_t motor, int pwm);
 bool manualActivo();
 void vigilarManual();
 

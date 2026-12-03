@@ -208,7 +208,9 @@ genera `interfaz/dist/`, utilizable sin conexión a internet el día del concurs
   parámetros y terminal (ver sección 1).
 - **Mando (manette)** Xbox / PlayStation / genérico, o flechas del teclado: en reposo, con
   «Pilotaje manual» activado, palanca izquierda = avanzar/girar (velocidad regulada), A = cerrar
-  pinza, X = abrir, cruceta ↑/Y = subir brazo, ↓ = bajar. El robot se para solo si no recibe
+  pinza, X = abrir, gatillos RT/LT = cerrar/abrir la pinza progresivamente, cruceta ↑↓ / Y / LB /
+  RB (mantener) o palanca derecha (proporcional) = subir/bajar el brazo, sin tirones (consigna
+  continua con rampa en el robot). El robot se para solo si no recibe
   órdenes durante 0,3 s. **Durante un partido el mando solo sirve de parada de emergencia
   (B / círculo o Select)**: el robot rechaza el pilotaje manual (CDC §3.1).
 - **Para cargar el firmware**, pulsar antes «Desconectar»: si la interfaz tiene el puerto
