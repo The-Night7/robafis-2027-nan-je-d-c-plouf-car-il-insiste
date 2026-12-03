@@ -26,7 +26,7 @@
 #define DEF_SENTIDO_COD_BRAZO (+1)    // +1 o -1 para que los pulsos crezcan al bajar (EEPROM)
 
 #define PUERTO_ULTRASONIDO    PORT_7
-#define PUERTO_SIGUELINEAS    PORT_5
+#define PUERTO_SIGUELINEAS    PORT_8   // ¡no en el PORT_5! (comparte pines con el Bluetooth, ver USAR_SERIAL2)
 #define PUERTO_COLOR          PORT_6
 #define DIRECCION_GIROSCOPIO  0x68   // Me 3-Axis Accelerometer and Gyro
 
@@ -145,9 +145,9 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 
 // Velocidad de los puertos serie (USB = Serial, módulo BT = Serial3)
 #define BAUDIOS               115200
-// El PORT_5 de la MegaPi usa los pines 16/17 = Serial2. Si hay un sensor en el
-// PORT_5, Serial2 debe quedar desactivado (0). Si el Bluetooth no responde, mover
-// el sensor al PORT_8 y poner 1.
-#define USAR_SERIAL2          0
+// El módulo Bluetooth de la MegaPi puede estar cableado a Serial2 o a Serial3 (el
+// firmware oficial de Makeblock escucha los dos). Serial2 usa los pines 16/17, los
+// mismos que el PORT_5: no conectar ningún sensor en el PORT_5 con USAR_SERIAL2 = 1.
+#define USAR_SERIAL2          1
 
 #include "parametros.h"

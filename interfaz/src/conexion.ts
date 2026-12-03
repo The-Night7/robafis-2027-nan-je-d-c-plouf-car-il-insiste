@@ -31,7 +31,16 @@ class Lineas {
 // -----------------------------------------------------------------------------
 export async function conectarSerie(alRecibir: AlRecibir, alCerrar: AlCerrar): Promise<Enlace> {
   if (!("serial" in navigator)) throw new Error("Este navegador no admite Web Serial (usar Chrome o Edge).");
-  const puerto = await navigator.serial.requestPort();
+  // También se ofrecen los dispositivos Bluetooth serie (SPP) ya emparejados con el
+  // PC: Chrome reciente los abre directamente, sin crear /dev/rfcomm0.
+  const SPP = "00001101-0000-1000-8000-00805f9b34fb";
+  let puerto: SerialPort;
+  try {
+    puerto = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP] } as SerialPortRequestOptions);
+  } catch (e) {
+    if ((e as Error).name === "NotFoundError") throw e;   // el usuario ha cancelado
+    puerto = await navigator.serial.requestPort();          // Chrome antiguo: sin la opción
+  }
   await puerto.open({ baudRate: 115200 });
   const lineas = new Lineas(alRecibir);
   const decodificador = new TextDecoder();

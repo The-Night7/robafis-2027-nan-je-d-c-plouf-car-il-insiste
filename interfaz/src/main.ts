@@ -86,7 +86,6 @@ const problemas = { ajustes: false, giro: false, color: false };
 function pintarProblemas() {
   const l: string[] = [];
   if (problemas.ajustes) l.push("<b>Ajustes por defecto</b>: el robot no ha pasado la puesta a punto (o el firmware acaba de cambiar). Pestaña «Puesta a punto»: asistente pasos 1 a 9 y calibración de las orugas antes de jugar.");
-  if (problemas.giro) l.push("<b>Giroscopio no detectado</b>: revisa su cable. Sin él la posición deriva en cada giro y un partido completo no es fiable.");
   if (problemas.color) l.push("<b>Sensor de color no detectado</b>: el robot no podrá identificar los cubos ni la tarjeta.");
   const b = $("avisos-robot");
   b.hidden = l.length === 0 || !enlace;
