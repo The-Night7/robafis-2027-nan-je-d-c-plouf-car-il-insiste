@@ -225,6 +225,12 @@ genera `interfaz/dist/`, utilizable sin conexión a internet el día del concurs
   para cartografiar alrededor. Pilotaje con los botones en pantalla (mantener pulsado), las
   flechas del teclado o el mando, solo en reposo. Durante un partido la vista sigue
   funcionando (solo lectura, sin color).
+  Un recuadro de diagnóstico dice si llegan los datos (si no: firmware antiguo), si el
+  ultrasonido no recibe ningún eco (probar con la mano a 20 cm; cable del puerto 7) o si ve
+  siempre la misma distancia corta (una pieza del robot delante del sensor). Al terminar un
+  escaneo, la interfaz pregunta si el robot ha dado de verdad la vuelta completa: sin
+  giroscopio las orugas patinan al pivotar y el robot gira menos de lo que cree; con el ángulo
+  real se corrige `anchoVia`, lo que arregla también los giros del partido.
 - **Para cargar el firmware**, pulsar antes «Desconectar»: si la interfaz tiene el puerto
   abierto, Arduino da «Device or resource busy».
 - Si la conexión se abre pero el robot no envía datos, la interfaz muestra qué comprobar.

@@ -11,6 +11,9 @@
 //    de aparcamiento.
 // =============================================================================
 
+import { parametroRobot } from "./puesta";
+import type { Evento } from "./protocolo";
+
 type Enviar = (linea: string) => Promise<void>;
 
 export interface MuestraEco { x: number; y: number; h: number; d: number; l: number; c: string }
@@ -22,6 +25,7 @@ const HAZ = 12;              // semiapertura del haz del ultrasonido (°)
 const FRENTE_US = 10;        // el ultrasonido está ~10 cm delante del centro del robot
 const DIST_COLOR = 15;       // punto que ve el sensor de color
 const DIST_LINEA = 8;        // sigue-líneas
+const SIN_ECO = 400;         // el ultrasonido mide hasta 4 m; 999 = ningún eco
 const VIDA_ECO = 20000, VIDA_LINEA = 40000, VIDA_COLOR = 90000;
 const COLOR_CUBO: Record<string, string> = { CUBO_AZUL: "#3d8bff", CUBO_AMARILLO: "#ffd23f", CUBO_ROJO: "#ff4d4d" };
 const NOMBRE_COLOR: Record<string, string> = {
@@ -45,6 +49,7 @@ export interface Ecolocalizacion {
   alEco(m: MuestraEco): void;
   alMostrar(visible: boolean): void;
   alConectar(): void;
+  alEvento(ev: Evento): void;
   ponerYacimientos(yac: string): void;
 }
 
@@ -152,7 +157,27 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     b.addEventListener("pointerup", parar);
     b.addEventListener("pointerleave", parar);
   });
-  $("eco-escanear").addEventListener("click", () => { if (enReposo()) enviar("ESCANEO 360"); });
+  $("eco-escanear").addEventListener("click", () => {
+    if (!enReposo()) return;
+    $("eco-cal").hidden = true;
+    enviar("ESCANEO 360");
+  });
+
+  // Calibración del giro sin giroscopio: las orugas patinan al pivotar, así que
+  // el robot cree haber girado más de lo que gira. Se corrige la anchura de vía
+  // efectiva (parámetro anchoVia), lo que arregla también los giros del partido.
+  let giradoCalculado = 360;
+  $("eco-cal-ok").addEventListener("click", () => { $("eco-cal").hidden = true; });
+  $("eco-cal-aplicar").addEventListener("click", async () => {
+    const real = Number($<HTMLInputElement>("eco-cal-real").value);
+    const txt = $("eco-cal-res");
+    if (!(real >= 90 && real <= 720)) { txt.textContent = "Escribe el ángulo real girado, en grados (por ejemplo 300)."; return; }
+    const antes = parametroRobot("anchoVia", 17);
+    const nuevo = (antes * giradoCalculado) / real;
+    await enviar(`PARAM anchoVia=${nuevo.toFixed(2)}`);
+    txt.textContent = `Corregido: anchura de vía ${antes.toFixed(2)} → ${nuevo.toFixed(2)} cm. Vuelve a escanear: ahora debería dar la vuelta completa.`;
+    setTimeout(() => enviar("PARAM").catch(() => undefined), 500);
+  });
   $("eco-borrar").addEventListener("click", () => { ecos.length = 0; lineas.length = 0; colores.length = 0; rastro.length = 0; });
 
   // ---------------------------------------------------------------------------
@@ -240,11 +265,11 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     if (ultima) {
       const u = ultima, a = (u.h * Math.PI) / 180;
       const ox = u.x + FRENTE_US * Math.cos(a), oy = u.y + FRENTE_US * Math.sin(a);
-      const alcance = u.d < 200 ? u.d : 150;
+      const alcance = u.d < SIN_ECO ? u.d : 150;
       const g = c.createRadialGradient(ox, oy, 0, ox, oy, alcance);
-      const col = u.d < 200 ? colorDistancia(u.d) : "#2fd1a8";
+      const col = u.d < SIN_ECO ? colorDistancia(u.d) : "#2fd1a8";
       g.addColorStop(0, col + "55");
-      g.addColorStop(1, col + (u.d < 200 ? "22" : "05"));
+      g.addColorStop(1, col + (u.d < SIN_ECO ? "22" : "05"));
       c.fillStyle = g;
       c.beginPath();
       c.moveTo(ox, oy);
@@ -275,14 +300,14 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     const { w, dpr } = dimensionar(radar, 1);
     const c = rctx;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cx = w / 2, cy = w / 2, R = w / 2 - 6, MAX = 100;
+    const cx = w / 2, cy = w / 2, R = w / 2 - 6, MAX = 150;
     c.fillStyle = "#07131f";
     c.fillRect(0, 0, w, w);
     c.strokeStyle = "rgba(80, 200, 170, 0.25)";
     c.lineWidth = 1;
     c.fillStyle = "rgba(170, 210, 235, 0.6)";
     c.font = "10px system-ui, sans-serif";
-    for (const r of [25, 50, 75, 100]) {
+    for (const r of [25, 50, 100, 150]) {
       c.beginPath(); c.arc(cx, cy, (r / MAX) * R, 0, 2 * Math.PI); c.stroke();
       c.fillText(`${r}`, cx + 3, cy - (r / MAX) * R + 11);
     }
@@ -307,7 +332,7 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     c.globalAlpha = 1;
     // haz en directo
     const d = Math.min(ultima.d, MAX);
-    const col = ultima.d < 200 ? colorDistancia(ultima.d) : "#2fd1a8";
+    const col = ultima.d < SIN_ECO ? colorDistancia(ultima.d) : "#2fd1a8";
     c.fillStyle = col + "40";
     c.beginPath();
     c.moveTo(cx, cy);
@@ -322,11 +347,44 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     c.fillRect(cx - 6, cy - 6, 12, 12);
   }
 
+  // ---------------------------------------------------------------------------
+  // Diagnóstico: ¿llegan los datos? ¿el ultrasonido responde?
+  // ---------------------------------------------------------------------------
+  const historia: Array<[number, number]> = [];   // [instante, distancia] de los últimos 5 s
+  let tUltimaEco = 0, tMostrado = 0;
+  function diagnostico(ahora: number) {
+    const el = $("eco-diag");
+    let txt: string, clase: string;
+    while (historia.length && ahora - historia[0][0] > 5000) historia.shift();
+    if (!conectado()) { txt = "Sin conexión con el robot."; clase = ""; }
+    else if (ahora - tUltimaEco > 1500) {
+      txt = ahora - tMostrado < 2500 ? "Esperando los datos del robot…"
+        : "⚠ El robot no envía datos de ecolocalización: su firmware es antiguo. Desconectar → subir ColonyAFIS.ino con Arduino → volver a conectar.";
+      clase = ahora - tMostrado < 2500 ? "" : "mal";
+    } else {
+      const ds = historia.map(([, d]) => d);
+      const conEco = ds.filter((d) => d < SIN_ECO);
+      const porSeg = (historia.length / 5).toFixed(0);
+      if (historia.length >= 20 && conEco.length === 0) {
+        txt = "⚠ El ultrasonido no recibe ningún eco (nada delante a menos de 4 m, o sensor sin respuesta). Prueba: pon la mano a 20 cm delante del sensor; si no cambia, revisa el cable del puerto 7.";
+        clase = "mal";
+      } else if (historia.length >= 20 && conEco.length === ds.length && Math.max(...ds) - Math.min(...ds) < 2 && ds[0] < 15) {
+        txt = `⚠ El ultrasonido ve siempre ${ds[0]} cm: una pieza del robot (brazo, pinza, cable) está delante del sensor. Sube el brazo o despeja el sensor.`;
+        clase = "mal";
+      } else {
+        txt = `✔ Ultrasonido OK · ${porSeg} medidas/s · ${conEco.length ? `eco entre ${Math.min(...conEco)} y ${Math.max(...conEco)} cm` : "nada delante ahora"}`;
+        clase = "ok";
+      }
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+    el.className = `eco-diag ${clase}`;
+  }
+
   function hud() {
     const u = ultima;
     const dist = $("eco-distancia");
     if (!u) { dist.textContent = "—"; return; }
-    if (u.d >= 200) { dist.textContent = "Libre"; dist.style.color = "#2fd1a8"; }
+    if (u.d >= SIN_ECO) { dist.textContent = "Sin eco"; dist.style.color = "#2fd1a8"; }
     else { dist.textContent = `${u.d} cm`; dist.style.color = colorDistancia(u.d); }
     $("eco-aviso").hidden = !(u.d < 15);
     $("eco-linea-i").classList.toggle("negro", (u.l & 1) !== 0);
@@ -343,6 +401,7 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
       dibujarMapa(ahora);
       dibujarRadar(ahora);
       hud();
+      diagnostico(ahora);
       if (mando && t - tMando > 100 && conectado()) {
         tMando = t;
         enviar(`MANUAL ${mando.v.toFixed(1)} ${mando.w.toFixed(0)}`).catch(() => undefined);
@@ -357,7 +416,7 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
     alEco(m) {
       const ahora = performance.now();
       const a = (m.h * Math.PI) / 180;
-      if (m.d < 200) ecos.push({ ox: m.x + FRENTE_US * Math.cos(a), oy: m.y + FRENTE_US * Math.sin(a), h: m.h, d: m.d, t: ahora });
+      if (m.d < SIN_ECO) ecos.push({ ox: m.x + FRENTE_US * Math.cos(a), oy: m.y + FRENTE_US * Math.sin(a), h: m.h, d: m.d, t: ahora });
       if (m.l) {
         const lx = m.x + DIST_LINEA * Math.cos(a), ly = m.y + DIST_LINEA * Math.sin(a);
         lineas.push({ x: lx, y: ly, t: ahora, color: "#fff" });
@@ -376,16 +435,27 @@ export function crearEcolocalizacion(enviar: Enviar, enReposo: () => boolean, co
       while (ecos.length && ahora - ecos[0].t > VIDA_ECO) ecos.shift();
       while (lineas.length > 600 || (lineas.length && ahora - lineas[0].t > VIDA_LINEA)) lineas.shift();
       while (colores.length > 300) colores.shift();
+      tUltimaEco = ahora;
+      historia.push([ahora, m.d]);
       ultima = m;
     },
     alMostrar(v) {
+      if (v && !visible) tMostrado = performance.now();
       visible = v;
       if (conectado()) enviar(v ? "ECO 1" : "ECO 0").catch(() => undefined);
       if (!v) tonoContinuo(false);
     },
     alConectar() {
+      tMostrado = performance.now();
       if (visible) setTimeout(() => enviar("ECO 1").catch(() => undefined), 600);
     },
     ponerYacimientos(v) { yacimientos = v; },
+    alEvento(ev) {
+      // fin de un ESCANEO: ¿ha dado de verdad la vuelta completa?
+      if (ev.tipo !== "PRUEBA" || ev.campos.escaneo === undefined) return;
+      giradoCalculado = Number(ev.campos.escaneo) || 360;
+      $("eco-cal-calc").textContent = `${giradoCalculado}°`;
+      $("eco-cal").hidden = false;
+    },
   };
 }

@@ -76,6 +76,8 @@ function pintarDiagnostico(l: Rgbc) {
 /** Parámetros del robot tal y como los devolvió la orden PARAM */
 const params = new Map<string, string>();
 const num = (n: string, d = 0) => (params.has(n) ? Number(params.get(n)) : d);
+/** Valor de un parámetro del robot (leído al conectar) */
+export const parametroRobot = num;
 
 const COLOR_CLASE: Record<string, string> = {
   SUELO_GRIS: "#c9ccd1", SUELO_BLANCO: "#ffffff", NEGRO: "#111", CUBO_AZUL: "#2f7de1", CUBO_AMARILLO: "#f2c230",

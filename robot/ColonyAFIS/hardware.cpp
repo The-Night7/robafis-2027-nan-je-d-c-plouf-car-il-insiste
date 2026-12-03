@@ -172,7 +172,7 @@ void hwActualizar() {
   if (ahora - tUS >= 60) {
     tUS = ahora;
     float d = us.distanceCm(200);
-    distUS = (d <= 0 || d >= 199) ? 999 : d;
+    distUS = (d <= 0 || d >= 399) ? 999 : d;   // la biblioteca da 400 si no hay eco
   }
 #endif
 #if USAR_SIGUELINEAS

@@ -112,6 +112,7 @@ function alEvento(ev: Evento) {
     }
     pintarProblemas();
   }
+  eco.alEvento(ev);
   if (ev.tipo === "PARAM_OK") { problemas.ajustes = false; pintarProblemas(); }
   if (ev.tipo === "CAL") setTimeout(() => enviar("ESTADO"), 300);   // actualiza la máscara de colores
   if (puesta.alEvento(ev)) return;   // parámetros: no van al diario

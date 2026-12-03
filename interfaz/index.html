@@ -186,12 +186,13 @@
           <span class="etiqueta">Línea</span><span id="eco-linea-i" class="eco-lin">izq.</span><span id="eco-linea-d" class="eco-lin">der.</span>
           <span class="etiqueta">Color</span><span id="eco-color-muestra" class="muestra"></span><b id="eco-color">—</b>
         </div>
+        <p id="eco-diag" class="eco-diag">—</p>
         <canvas id="eco-radar" class="eco-radar"></canvas>
         <label class="casilla"><input type="checkbox" id="eco-sonido" /> Sónar sonoro (pitidos más rápidos al acercarse)</label>
       </div>
       <div class="tarjeta">
         <h2>Pilotar sin mirar</h2>
-        <p class="ayuda">Mantener pulsado. También flechas del teclado y mando. Solo en reposo (fuera de partido).</p>
+        <p class="ayuda">Mantener pulsado. También flechas del teclado y mando. Solo en reposo (fuera de partido). Para comprobar el ultrasonido, pon la mano delante del robot: debe aparecer un arco rojo o naranja.</p>
         <div class="eco-cruceta">
           <button class="sec" data-eco-mov="1,1" aria-label="Avanzar girando a la izquierda">↖</button>
           <button class="sec" data-eco-mov="1,0" aria-label="Avanzar">▲</button>
@@ -212,6 +213,18 @@
         <div class="fila">
           <button id="eco-escanear" class="prim">Escanear 360°</button>
           <button id="eco-borrar" class="sec">Borrar ecos</button>
+        </div>
+        <div id="eco-cal" class="eco-cal" hidden>
+          <p><b>Fin del escaneo.</b> El robot cree haber girado <b id="eco-cal-calc">360°</b>.
+            ¿Ha dado de verdad la vuelta completa?</p>
+          <button id="eco-cal-ok" class="sec peq">Sí, vuelta completa</button>
+          <p class="ayuda">Si no, escribe cuántos grados ha girado de verdad (sin giroscopio las orugas patinan al pivotar;
+            esto corrige también los giros del partido):</p>
+          <div class="fila">
+            <input id="eco-cal-real" type="number" min="90" max="720" step="5" placeholder="p. ej. 300" />
+            <button id="eco-cal-aplicar" class="prim2">Corregir el giro</button>
+          </div>
+          <p class="ayuda" id="eco-cal-res"></p>
         </div>
       </div>
     </section>
