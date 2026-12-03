@@ -133,6 +133,24 @@ static void ejecutarPrueba() {
       OUT.print(F(" vmaxDer=")); OUT.print((255 - CFG.arranqueDer) / CFG.ffDer, 1);
       break;
     }
+    case 10: {   // ESCANEO: giro lento sobre sí mismo (40 °/s) para «mirar» alrededor
+      const float objetivo = constrain(fabs(arg), 10.0f, 720.0f);
+      const float sentido = arg < 0 ? -1 : 1;
+      const float v = 40.0f * DEG_TO_RAD * ANCHO_VIA_CM / 2;
+      float girado = 0, hPrev = R.pose.h;
+      const uint32_t t0 = millis();
+      while (girado < objetivo && millis() - t0 < (uint32_t)(objetivo / 40.0f * 1000 * 2.5f) + 2000) {
+        tick();
+        if (g_abortar) break;
+        girado += fabs(difAngulo(R.pose.h, hPrev));
+        hPrev = R.pose.h;
+        orugasVel(-sentido * v, sentido * v);
+      }
+      orugasParar();
+      evento(F("PRUEBA"));
+      OUT.print(F(" escaneo=")); OUT.print(girado, 0);
+      break;
+    }
     case 9:
       r = referenciarActuadores();
       evento(F("PRUEBA"));

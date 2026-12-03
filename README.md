@@ -213,6 +213,18 @@ genera `interfaz/dist/`, utilizable sin conexión a internet el día del concurs
   continua con rampa en el robot). El robot se para solo si no recibe
   órdenes durante 0,3 s. **Durante un partido el mando solo sirve de parada de emergencia
   (B / círculo o Select)**: el robot rechaza el pilotaje manual (CDC §3.1).
+- **Ecolocalización** (pilotar sin mirar el robot): el terreno con el robot en su posición
+  estimada y, en directo, el haz del ultrasonido. Cada eco se dibuja como un **arco** (el haz
+  mide ±12°: un eco solo dice «hay algo a d cm en algún punto del haz»); los arcos de varias
+  medidas se cruzan y dibujan el contorno del obstáculo. Colores según la distancia: rojo
+  < 12 cm, naranja < 25, amarillo < 50, verde < 100, turquesa más lejos; se borran en 20 s.
+  Las líneas negras pisadas y los cubos vistos por el sensor de color quedan marcados en el mapa.
+  A la derecha: distancia en grande, brújula, radar centrado en el robot (adelante = arriba),
+  sigue-líneas y color, y un **sónar sonoro** opcional (pitidos cada vez más rápidos al
+  acercarse, tono continuo < 8 cm). «Escanear 360°» hace girar el robot despacio sobre sí mismo
+  para cartografiar alrededor. Pilotaje con los botones en pantalla (mantener pulsado), las
+  flechas del teclado o el mando, solo en reposo. Durante un partido la vista sigue
+  funcionando (solo lectura, sin color).
 - **Para cargar el firmware**, pulsar antes «Desconectar»: si la interfaz tiene el puerto
   abierto, Arduino da «Device or resource busy».
 - Si la conexión se abre pero el robot no envía datos, la interfaz muestra qué comprobar.
@@ -232,6 +244,9 @@ ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
 PARAM | PARAM nombre=valor ... | PARAM_DEFECTO   (ajustes guardados en la EEPROM)
 SENSORES 1|0 | MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms> | CERO PINZA|BRAZO | AUTO GIRO
 AUTO MOTORES | REFERENCIAR | MANUAL <v cm/s> <w °/s>   (solo en reposo)
+ESCANEO [grados]   giro lento (40 °/s) sobre sí mismo, 360 por defecto (solo en reposo)
+ECO 1|0            flujo de ecolocalización cada 100 ms (también en partido):
+                   ECO x=<cm> y=<cm> h=<°> d=<ultrasonido cm> l=<líneas bit0 izq bit1 der> c=<clase de color o ->
 PRUEBA AVANZAR <cm> | PRUEBA GIRAR <°> | PRUEBA PINZA ABRIR|CERRAR | PRUEBA GIROSCOPIO
 ```
 

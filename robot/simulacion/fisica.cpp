@@ -308,7 +308,23 @@ double simRumboGiroscopio() {
   return a;
 }
 bool simGiroscopioPresente() { return giroscopioPresente; }
-double simUltrasonido() { return getenv("SIM_US_BLOQUEADO") ? 10 : 400; }   // brazo delante del sensor
+// Robot rival simulado (caja de 20x20 cm) para la ecolocalización: SIM_RIVAL="x,y"
+static bool rivalActivo = false;
+static double rivalX = 0, rivalY = 0;
+double simUltrasonido() {
+  if (getenv("SIM_US_BLOQUEADO")) return 10;   // brazo delante del sensor
+  if (!rivalActivo) return 400;
+  // haz de ±12°: tres rayos desde la parte delantera del robot
+  double mejor = 400;
+  for (double da : {-12.0, 0.0, 12.0}) {
+    const double a = (H + da) * M_PI / 180, ox = X + 10 * cos(H * M_PI / 180), oy = Y + 10 * sin(H * M_PI / 180);
+    for (double t = 0; t < 200; t += 0.5) {
+      const double px = ox + t * cos(a), py = oy + t * sin(a);
+      if (fabs(px - rivalX) <= 10 && fabs(py - rivalY) <= 10) { mejor = min(mejor, t); break; }
+    }
+  }
+  return mejor;
+}
 uint8_t simSigueLineas() {
   double ax, ay, bx, by;
   delante(DIST_LINEA_CM, 0.7, ax, ay);
@@ -352,10 +368,12 @@ void simColor(uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& c) {
 // ---------------------------------------------------------------------------
 static std::string lineaSalida;
 static std::vector<std::string> eventos;
+static std::vector<std::string> lineasEco;
 size_t HardwareSerial::write(uint8_t c) {
   if (id_ != 0) return 1;   // el mismo texto sale por los 3 puertos: se muestra una vez
   if (c != '\n') { lineaSalida += (char)c; return 1; }
   static uint32_t tTel = 0;
+  if (lineaSalida.rfind("ECO ", 0) == 0) lineasEco.push_back(lineaSalida);
   if (lineaSalida.rfind("EV ", 0) == 0) {
     printf("[%7.2f s] %s\n", T / 1000.0, lineaSalida.c_str());
     eventos.push_back(lineaSalida);
@@ -553,6 +571,37 @@ int main(int argc, char** argv) {
     const bool ok = recorrido > 20 && recorrido < 34 && fabs(deriva) < 4 && giro > 70 && giro < 115 && movido < 0.5 && rechazado;
     printf("\nRESULTADO MANUAL: %s\n", ok ? "OK" : "FALLO");
     if (!ok) fallos++;
+  }
+  if (modo == "eco") {
+    printf("\n================ ECOLOCALIZACIÓN: BARRIDO DE 360° ================\n");
+    reiniciarMundo(80, true);
+    cubos.clear();
+    rivalActivo = true; rivalX = 100; rivalY = 60;   // rival a la derecha, delante
+    ejecutar(3000, {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}, {1000, "ECO 1"}}, nullptr);
+    lineasEco.clear();
+    ejecutar(T + 14000, {{T + 10, "ESCANEO 360"}}, "escaneo=");
+    int ecos = 0, bien = 0;
+    for (auto& l : lineasEco) {
+      float ex, ey, eh; int d;
+      if (sscanf(l.c_str(), "ECO x=%f y=%f h=%f d=%d", &ex, &ey, &eh, &d) != 4 || d >= 200) continue;
+      ecos++;
+      // punto del eco = frente del robot + d en la dirección del rumbo
+      const double px = ex + (10 + d) * cos(eh * M_PI / 180), py = ey + (10 + d) * sin(eh * M_PI / 180);
+      // el haz mide ±12°: el eco es un ARCO a la distancia d; correcto si toca al rival
+      bool toca = false;
+      for (double da = -12; da <= 12 && !toca; da += 1) {
+        const double qx = ex + 10 * cos(eh * M_PI / 180) + d * cos((eh + da) * M_PI / 180);
+        const double qy = ey + 10 * sin(eh * M_PI / 180) + d * sin((eh + da) * M_PI / 180);
+        toca = fabs(qx - rivalX) <= 13 && fabs(qy - rivalY) <= 13;
+      }
+      if (toca) bien++;
+      if (getenv("SIM_TRAZA_ECO")) printf("    eco h=%.0f d=%d -> (%.0f, %.0f)\n", eh, d, px, py);
+    }
+    printf("  %zu líneas ECO, %d ecos de obstáculo, %d cuyo arco toca al robot rival (%.0f %%)\n", lineasEco.size(), ecos, bien, ecos ? 100.0 * bien / ecos : 0);
+    const bool ok = lineasEco.size() > 60 && ecos >= 4 && bien >= 0.8 * ecos;
+    printf("\nRESULTADO ECO: %s\n", ok ? "OK" : "FALLO");
+    if (!ok) fallos++;
+    rivalActivo = false;
   }
   if (modo == "colores") {
     printf("\n================ RECONOCIMIENTO DE COLORES ================\n");

@@ -55,7 +55,7 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
   let enMovimiento = false;
   const teclas = new Set<string>();
 
-  const activo = () => $<HTMLInputElement>("manual-activo")?.checked ?? false;
+  const activo = () => ($<HTMLInputElement>("manual-activo")?.checked ?? false) || $("vista-eco")?.hidden === false;
   const enReposo = () => ["REPOSO", "FIN"].includes(modo());
   const escala = () => Number($<HTMLInputElement>("manual-vel")?.value ?? 60) / 100;
 

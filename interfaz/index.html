@@ -27,6 +27,7 @@
   <div id="avisos-robot" class="avisos-robot" hidden></div>
   <nav class="pestanas" role="tablist">
     <button class="pestana activa" data-pestana="partido" role="tab">Partido</button>
+    <button class="pestana" data-pestana="eco" role="tab">Ecolocalización</button>
     <button class="pestana" data-pestana="mantenimiento" role="tab">Puesta a punto</button>
   </nav>
 
@@ -149,6 +150,69 @@
           <button id="btn-csv" class="sec peq">Exportar CSV</button>
         </div>
         <ol id="diario" class="diario"></ol>
+      </div>
+    </section>
+  </main>
+
+  <main id="vista-eco" class="eco" hidden>
+    <section class="tarjeta eco-mapa-tarjeta">
+      <div class="titulo-fila">
+        <h2>Lo que «ve» el robot</h2>
+        <span class="ayuda">Arcos = ecos del ultrasonido (haz de ±12°) · se borran en 20 s</span>
+      </div>
+      <canvas id="eco-mapa" class="eco-lienzo"></canvas>
+      <div class="eco-leyenda">
+        <span><i style="background:#ff3b3b"></i>&lt; 12 cm</span>
+        <span><i style="background:#ff8a1f"></i>&lt; 25</span>
+        <span><i style="background:#ffd23f"></i>&lt; 50</span>
+        <span><i style="background:#7ddc5a"></i>&lt; 100</span>
+        <span><i style="background:#2fd1a8"></i>lejos</span>
+        <span><i style="background:#ebf0ff"></i>línea negra pisada</span>
+        <span><i style="background:#3d8bff"></i><i style="background:#ffd23f"></i><i style="background:#ff4d4d"></i>cubos vistos</span>
+      </div>
+    </section>
+    <section class="col eco-lado">
+      <div class="tarjeta eco-hud">
+        <div class="eco-dist-fila">
+          <div>
+            <span class="etiqueta">Obstáculo delante</span>
+            <div id="eco-distancia" class="eco-distancia">—</div>
+          </div>
+          <div class="eco-brujula-caja" title="Rumbo (90° = hacia la colonia rival)"><span id="eco-brujula" class="eco-brujula">▲</span></div>
+        </div>
+        <div id="eco-aviso" class="eco-aviso" hidden>¡MUY CERCA!</div>
+        <p class="ayuda" id="eco-pose">—</p>
+        <div class="eco-sensores">
+          <span class="etiqueta">Línea</span><span id="eco-linea-i" class="eco-lin">izq.</span><span id="eco-linea-d" class="eco-lin">der.</span>
+          <span class="etiqueta">Color</span><span id="eco-color-muestra" class="muestra"></span><b id="eco-color">—</b>
+        </div>
+        <canvas id="eco-radar" class="eco-radar"></canvas>
+        <label class="casilla"><input type="checkbox" id="eco-sonido" /> Sónar sonoro (pitidos más rápidos al acercarse)</label>
+      </div>
+      <div class="tarjeta">
+        <h2>Pilotar sin mirar</h2>
+        <p class="ayuda">Mantener pulsado. También flechas del teclado y mando. Solo en reposo (fuera de partido).</p>
+        <div class="eco-cruceta">
+          <button class="sec" data-eco-mov="1,1" aria-label="Avanzar girando a la izquierda">↖</button>
+          <button class="sec" data-eco-mov="1,0" aria-label="Avanzar">▲</button>
+          <button class="sec" data-eco-mov="1,-1" aria-label="Avanzar girando a la derecha">↗</button>
+          <button class="sec" data-eco-mov="0,1" aria-label="Girar a la izquierda">⟲</button>
+          <button class="peligro" id="eco-parar" aria-label="Parada">■</button>
+          <button class="sec" data-eco-mov="0,-1" aria-label="Girar a la derecha">⟳</button>
+          <span></span>
+          <button class="sec" data-eco-mov="-1,0" aria-label="Retroceder">▼</button>
+          <span></span>
+        </div>
+        <div class="eco-actuadores">
+          <button class="sec" data-eco-act="BRAZO,-200">Brazo ↑</button>
+          <button class="sec" data-eco-act="BRAZO,200">Brazo ↓</button>
+          <button class="sec" data-eco-act="PINZA,-200">Abrir pinza</button>
+          <button class="sec" data-eco-act="PINZA,200">Cerrar pinza</button>
+        </div>
+        <div class="fila">
+          <button id="eco-escanear" class="prim">Escanear 360°</button>
+          <button id="eco-borrar" class="sec">Borrar ecos</button>
+        </div>
       </div>
     </section>
   </main>

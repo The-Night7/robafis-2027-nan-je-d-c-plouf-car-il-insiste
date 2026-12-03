@@ -17,6 +17,8 @@
 //    AUTO GIRO                    giro corto para detectar el signo del giroscopio
 //    AUTO MOTORES                 mide el modelo de cada oruga (el robot avanza ~30 cm)
 //    REFERENCIAR                  brazo arriba y pinza abierta contra sus topes (posición 0)
+//    ECO 1|0                      flujo de ecolocalización (también en partido)
+//    ESCANEO <grados>             barrido: el robot gira despacio midiendo con el ultrasonido
 //    MANUAL <v cm/s> <w °/s>      pilotaje con mando (repetir cada <300 ms, si no se para)
 //    ACTUADOR PINZA|BRAZO <pwm>   pinza / brazo con el mando (repetir cada <350 ms; + = cerrar / bajar)
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
@@ -220,7 +222,39 @@ static void ordenParam(char* args) {
   ordenParamListar();
 }
 
+// Flujo «ECO» (ecolocalización): 10 líneas por segundo, cortas, con la posición,
+// el rumbo, la distancia del ultrasonido, el sigue-líneas y lo que ve el sensor de
+// color. Funciona también durante un partido (solo observación).
+static bool flujoEco = false;
+static void ecoEnviar() {
+  static uint32_t t = 0;
+  static uint8_t claseVista = C_INDEFINIDO;
+  if (!flujoEco || millis() - t < 100) return;
+  t = millis();
+  // el sensor de color se lee solo fuera de partido (en partido lo usa la misión)
+  if (R.modo != M_MARCHA) {
+    LecturaColor l;
+    if (hwLeerColor(l)) claseVista = colorClasificar(l, MASCARA_YACIMIENTO);
+  }
+  OUT.print(F("ECO x="));
+  OUT.print(R.pose.x, 1);
+  OUT.print(F(" y="));
+  OUT.print(R.pose.y, 1);
+  OUT.print(F(" h="));
+  float h = fmod(R.pose.h, 360.0f);
+  if (h < 0) h += 360;
+  OUT.print(h, 1);
+  OUT.print(F(" d="));
+  OUT.print((int)min(hwDistanciaUS(), 999.0f));
+  OUT.print(F(" l="));
+  OUT.print(hwLinea());
+  OUT.print(F(" c="));
+  OUT.print(R.modo == M_MARCHA ? "-" : nombreClase(claseVista));
+  finLinea();
+}
+
 void sensoresEnviar() {
+  ecoEnviar();
   static uint32_t t = 0;
   if (!flujoSensores || !antesDelInicio() || millis() - t < 200) return;
   t = millis();
@@ -272,6 +306,7 @@ static void procesar(char* linea) {
   for (char* p = orden; *p; p++) *p = toupper(*p);
 
   if (!strcmp(orden, "PING")) return;
+  if (!strcmp(orden, "ECO")) { flujoEco = resto[0] == '1'; return; }
   if (!strcmp(orden, "PARADA")) {
     if (R.modo == M_MARCHA || R.escenario == E_PRUEBA || manualActivo()) paradaEmergencia(F("GOBERNADOR"));
     else respuesta(F("PARADA"), F("ya_detenido"));
@@ -311,6 +346,7 @@ static void procesar(char* linea) {
     ordenParamListar();
   }
   else if (!strcmp(orden, "SENSORES")) flujoSensores = resto[0] == '1';
+  else if (!strcmp(orden, "ESCANEO")) { P.prueba = 10; P.arg = resto[0] ? atof(resto) : 360; }
   else if (!strcmp(orden, "CERO")) {
     int8_t m = motorDeNombre(resto);
     if (m < 0) { respuesta(F("ERROR"), F("motor_desconocido")); return; }

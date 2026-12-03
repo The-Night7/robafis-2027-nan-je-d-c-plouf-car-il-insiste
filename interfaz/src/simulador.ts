@@ -50,6 +50,36 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   let calMask = 0;
   const LECTURA_ACTUAL = [560, 470, 225, 1400];   // suelo gris visto por un sensor «tintado»
   let manualV = 0, manualW = 0, manualT = 0;
+  let flujoEco = false;
+  let escaneo = 0;   // grados que quedan por girar en un ESCANEO
+  // Obstáculo virtual (el otro robot) para probar la ecolocalización
+  const RIVAL = { x: 100, y: 62, r: 9 };
+  /** Distancia que mediría el ultrasonido (haz de ±12°, paredes del terreno a 4 cm fuera) */
+  function ultrasonido(): number {
+    let mejor = 999;
+    for (let da = -12; da <= 12; da += 2) {
+      const a = ((h + da) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+      const ox = x + 10 * Math.cos((h * Math.PI) / 180), oy = y + 10 * Math.sin((h * Math.PI) / 180);
+      for (let d = 2; d < 200 && d < mejor; d += 1) {
+        const px = ox + c * d, py = oy + sn * d;
+        const pared = px < -4 || px > 134 || py < -4 || py > 114;
+        const rival = Math.hypot(px - RIVAL.x, py - RIVAL.y) < RIVAL.r;
+        if (pared || rival) { mejor = d; break; }
+      }
+    }
+    return mejor;
+  }
+  function sueloBajo(dist: number): { l: number; c: string } {
+    const a = (h * Math.PI) / 180;
+    const px = x + dist * Math.cos(a), py = y + dist * Math.sin(a);
+    const negra = (yy: number) => Math.abs(yy - 35) < 1.2 || Math.abs(yy - 75) < 1.2 || px < 1.5 || px > 128.5 || py < 1.5 || py > 108.5;
+    const lx = (k: number) => [x + 8 * Math.cos(a) - k * 3 * Math.sin(a), y + 8 * Math.sin(a) + k * 3 * Math.cos(a)];
+    const [, yi] = lx(1), [, yd] = lx(-1);
+    const l = (negra(yi) ? 1 : 0) | (negra(yd) ? 2 : 0);
+    const yacI = [30, 65, 100].findIndex((cx) => Math.abs(px - cx) < 8 && Math.abs(py - 55) < 8);
+    const c = yacI >= 0 ? ({ A: "CUBO_AZUL", E: "CUBO_AMARILLO", M: "CUBO_ROJO" } as Record<string, string>)[reales[yacI]] : negra(py) ? "NEGRO" : "SUELO_GRIS";
+    return { l, c };
+  }
   const listarParam = () => {
     Object.entries(param).forEach(([k, v]) => emitir(`EV PARAM ${k}=${v}`));
     emitir(`EV PARAM_FIN n=${Object.keys(param).length}`);
@@ -123,7 +153,11 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
 
   let estadoPrevio = "";
   const reloj = setInterval(() => {
-    if (modo !== "MARCHA" && performance.now() - manualT < 300) {   // pilotaje manual
+    if (escaneo > 0 && modo !== "MARCHA") {
+      const paso = Math.min(4, escaneo);
+      h += paso; escaneo -= paso;
+      if (escaneo <= 0) ev("PRUEBA escaneo=360 res=0");
+    } else if (modo !== "MARCHA" && performance.now() - manualT < 300) {   // pilotaje manual
       h += manualW * 0.1;
       x += manualV * 0.1 * Math.cos((h * Math.PI) / 180);
       y += manualV * 0.1 * Math.sin((h * Math.PI) / 180);
@@ -157,6 +191,12 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
     if (!flujo || modo === "MARCHA") return;
     emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=${calMask & 1 ? "SUELO_GRIS" : "CUBO_AMARILLO"} ct=TARJ_NARANJA cgn=1 csn=B`);
   }, 200);
+
+  const ecos = setInterval(() => {
+    if (!flujoEco) return;
+    const s = sueloBajo(15);
+    emitir(`ECO x=${x.toFixed(1)} y=${y.toFixed(1)} h=${Math.round(((h % 360) + 360) % 360)} d=${ultrasonido()} l=${sueloBajo(8).l} c=${modo === "MARCHA" ? "-" : s.c}`);
+  }, 100);
 
   setTimeout(() => ev(`HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0 colores=${calMask}`), 200);
 
@@ -239,6 +279,13 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
         return;
       case "ACTUADOR":
         return;
+      case "ECO":
+        flujoEco = resto[0] === "1";
+        return;
+      case "ESCANEO":
+        if (modo === "MARCHA" || modo === "PARADA") return ev("RECHAZADO txt=solo_parada_reanudar_fin");
+        escaneo = Math.min(720, Math.abs(Number(resto[0] ?? 360)) || 360);
+        return;
       case "MOVER": {
         const m = (resto[0] ?? "").toUpperCase();
         const pwm = Number(resto[1] ?? 0), ms = Number(resto[2] ?? 300);
@@ -268,6 +315,6 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   return {
     nombre: "Robot simulado",
     async enviar(linea: string) { procesar(linea); },
-    async cerrar() { clearInterval(reloj); clearInterval(telemetria); clearInterval(sensores); },
+    async cerrar() { clearInterval(reloj); clearInterval(telemetria); clearInterval(sensores); clearInterval(ecos); },
   };
 }

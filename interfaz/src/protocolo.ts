@@ -97,6 +97,7 @@ export type Mensaje =
   | { clase: "TEL"; tel: Telemetria }
   | { clase: "EV"; ev: Evento }
   | { clase: "SEN"; sen: Record<string, string> }
+  | { clase: "ECO"; eco: { x: number; y: number; h: number; d: number; l: number; c: string } }
   | { clase: "TXT"; texto: string };
 
 function pares(tokens: string[]): Record<string, string> {
@@ -136,6 +137,10 @@ export function analizarLinea(linea: string): Mensaje {
       bp: num(k.bp),
     };
     return { clase: "TEL", tel };
+  }
+  if (tokens[0] === "ECO") {
+    const k = pares(tokens.slice(1));
+    return { clase: "ECO", eco: { x: Number(k.x ?? 0), y: Number(k.y ?? 0), h: Number(k.h ?? 0), d: Number(k.d ?? 999), l: Number(k.l ?? 0), c: k.c ?? "-" } };
   }
   if (tokens[0] === "SEN") return { clase: "SEN", sen: pares(tokens.slice(1)) };
   if (tokens[0] === "EV" && tokens.length >= 2) {

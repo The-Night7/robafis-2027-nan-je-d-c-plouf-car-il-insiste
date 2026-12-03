@@ -6,6 +6,7 @@ import { crearSimulador } from "./simulador";
 import { Mapa } from "./mapa";
 import { crearPuesta, senalColor } from "./puesta";
 import { crearMando } from "./mando";
+import { crearEcolocalizacion } from "./eco";
 import {
   analizarLinea, describirEvento, prosperidad, COSTE, INFRAS, NOMBRE_ESTADO, NOMBRE_INFRA, NOMBRE_RECURSO,
   PUNTOS, ESTADOS, RECURSOS, type EstadoTerritorio, type Evento, type Modo, type Telemetria,
@@ -73,10 +74,12 @@ function recibir(linea: string) {
     ultimoTel = performance.now();
     modo = m.tel.m;
     mapa.actualizar(m.tel);
+    eco.ponerYacimientos(m.tel.yac);
     pintar();
     return;
   }
   if (m.clase === "SEN") { puesta.alSensores(m.sen); return; }
+  if (m.clase === "ECO") { eco.alEco(m.eco); return; }
   bruto(linea);
   if (m.clase === "EV") alEvento(m.ev);
 }
@@ -275,6 +278,7 @@ async function conectar(tipo: "serie" | "ble" | "sim") {
     avisar(`Conectado: ${enlace.nombre}`);
     setTimeout(() => enviar("ESTADO"), 400);
     puesta.alConectar();
+    eco.alConectar();
     // Diagnóstico: conectado pero sin telemetría
     const enlaceActual = enlace;
     setTimeout(() => {
@@ -291,6 +295,12 @@ async function conectar(tipo: "serie" | "ble" | "sim") {
 }
 
 const puesta = crearPuesta(enviar, avisar, () => enlace !== null && (modo === "REPOSO" || modo === "FIN"));
+
+const eco = crearEcolocalizacion(enviar, () => enlace !== null && (modo === "REPOSO" || modo === "FIN"), () => enlace !== null);
+$("eco-parar").addEventListener("click", () => {
+  if (modo === "MARCHA") parada();
+  else { enviar("MANUAL 0 0"); enviar("ACTUADOR BRAZO 0"); enviar("ACTUADOR PINZA 0"); }
+});
 
 crearMando(enviar, () => modo, () => enlace !== null, () => parada());
 
@@ -374,7 +384,9 @@ document.querySelectorAll<HTMLButtonElement>(".pestana").forEach((b) =>
     document.querySelectorAll(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
     $("vista-partido").hidden = b.dataset.pestana !== "partido";
     $("vista-mantenimiento").hidden = b.dataset.pestana !== "mantenimiento";
+    $("vista-eco").hidden = b.dataset.pestana !== "eco";
     if (enlace) puesta.alMostrar(b.dataset.pestana === "mantenimiento");
+    eco.alMostrar(b.dataset.pestana === "eco");
     $("bruto").textContent = lineasBrutas.join("\n");
   }));
 
