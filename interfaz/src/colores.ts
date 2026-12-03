@@ -30,11 +30,35 @@ export function equivalentes(a: Clase, b: Clase): boolean {
 export const UMBRAL = 0.32;
 export interface Rgbc { r: number; g: number; b: number; c: number }
 
+/** Valores por defecto del firmware (espacio «neutro») */
+export const DEFECTO: Record<Clase, Rgbc> = {
+  SUELO_GRIS: { r: 420, g: 470, b: 400, c: 1300 }, SUELO_BLANCO: { r: 900, g: 980, b: 860, c: 2700 },
+  NEGRO: { r: 60, g: 65, b: 60, c: 190 }, CUBO_AZUL: { r: 120, g: 260, b: 520, c: 900 },
+  CUBO_AMARILLO: { r: 1000, g: 850, b: 260, c: 2100 }, CUBO_ROJO: { r: 800, g: 200, b: 170, c: 1150 },
+  TARJ_VERDE: { r: 220, g: 520, b: 260, c: 1000 }, TARJ_AMARILLA: { r: 1000, g: 880, b: 300, c: 2200 },
+  TARJ_NARANJA: { r: 1000, g: 450, b: 200, c: 1650 }, TARJ_ROJA: { r: 780, g: 210, b: 190, c: 1180 },
+  TARJ_NEGRA: { r: 70, g: 75, b: 70, c: 220 },
+};
+
+/** Balance de blancos (como el firmware): ganancias a partir del suelo gris (o blanco) calibrado */
+export type Ganancias = [number, number, number, number];
+export function ganancias(refs: Map<Clase, Rgbc>, calibradas: Set<Clase>): Ganancias {
+  const base: Clase | null = calibradas.has("SUELO_GRIS") ? "SUELO_GRIS" : calibradas.has("SUELO_BLANCO") ? "SUELO_BLANCO" : null;
+  const m = base ? refs.get(base) : undefined;
+  if (!base || !m) return [1, 1, 1, 1];
+  const d = DEFECTO[base];
+  return [m.r ? d.r / m.r : 1, m.g ? d.g / m.g : 1, m.b ? d.b / m.b : 1, m.c ? d.c / m.c : 1];
+}
+export function balancear(l: Rgbc, g: Ganancias): Rgbc {
+  return { r: l.r * g[0], g: l.g * g[1], b: l.b * g[2], c: l.c * g[3] };
+}
+
 function descriptor(l: Rgbc): number[] {
   const s = l.r + l.g + l.b + 1;
   return [l.r / s, l.g / s, l.b / s, Math.log(l.c + l.r + l.g + l.b + 1) / 10];
 }
 
+/** Distancia entre dos colores ya expresados en el espacio neutro */
 export function distancia(a: Rgbc, b: Rgbc): number {
   const d = descriptor(a), e = descriptor(b);
   const croma = Math.sqrt(2 * ((d[0] - e[0]) ** 2 + (d[1] - e[1]) ** 2 + (d[2] - e[2]) ** 2));
@@ -49,6 +73,15 @@ export function colorCss(l: Rgbc): string {
   return `rgb(${Math.round(l.r * k)}, ${Math.round(l.g * k)}, ${Math.round(l.b * k)})`;
 }
 
-export function ranking(l: Rgbc, refs: Map<Clase, Rgbc>, clases: readonly Clase[] = CLASES) {
-  return clases.filter((c) => refs.has(c)).map((c) => ({ clase: c, d: distancia(l, refs.get(c)!) })).sort((a, b) => a.d - b.d);
+/** Referencia de una clase en el espacio neutro (calibrada → balanceada; por defecto → tal cual) */
+export function refNeutra(c: Clase, refs: Map<Clase, Rgbc>, calibradas: Set<Clase>, g: Ganancias): Rgbc {
+  const r = refs.get(c) ?? DEFECTO[c];
+  return calibradas.has(c) ? balancear(r, g) : r;
+}
+
+/** Clases ordenadas por parecido con la lectura bruta del sensor */
+export function ranking(lectura: Rgbc, refs: Map<Clase, Rgbc>, calibradas: Set<Clase>, clases: readonly Clase[] = CLASES) {
+  const g = ganancias(refs, calibradas);
+  const l = balancear(lectura, g);
+  return clases.map((c) => ({ clase: c, d: distancia(l, refNeutra(c, refs, calibradas, g)) })).sort((a, b) => a.d - b.d);
 }

@@ -315,6 +315,7 @@ uint8_t simSigueLineas() {
   delante(DIST_LINEA_CM, -0.7, bx, by);
   return (enLinea(ax, ay) ? 0 : 2) | (enLinea(bx, by) ? 0 : 1);
 }
+static int ultimaClaseVista = -1;   // lo que el sensor tiene delante de verdad
 void simColor(uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& c) {
   static const uint16_t REF[][4] = {
     {420, 470, 400, 1300}, {900, 980, 860, 2700}, {60, 65, 60, 190},
@@ -337,6 +338,10 @@ void simColor(uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& c) {
     printf("[%7.2f s]   sensor color en (%.1f, %.1f) brazo=%.0f -> clase %d\n", T / 1000.0, sx, sy, posBrazo, clase);
   auto ruido = [](uint16_t v) { return (uint16_t)max(0.0, v * azar(0.95, 1.05)); };
   r = ruido(REF[clase][0]); g = ruido(REF[clase][1]); b = ruido(REF[clase][2]); c = ruido(REF[clase][3]);
+  if (getenv("SIM_COLOR_SESGO")) {   // sensor real «tintado»: más rojo, mucho menos azul
+    r = (uint16_t)(r * 1.30); b = (uint16_t)(b * 0.55); c = (uint16_t)(c * 1.1);
+  }
+  ultimaClaseVista = clase;
 }
 
 // ---------------------------------------------------------------------------
@@ -544,6 +549,40 @@ int main(int argc, char** argv) {
     const bool ok = recorrido > 20 && recorrido < 34 && fabs(deriva) < 4 && giro > 70 && giro < 115 && movido < 0.5 && rechazado;
     printf("\nRESULTADO MANUAL: %s\n", ok ? "OK" : "FALLO");
     if (!ok) fallos++;
+  }
+  if (modo == "colores") {
+    printf("\n================ RECONOCIMIENTO DE COLORES ================\n");
+    static const char* NOM[] = {"SUELO_GRIS", "SUELO_BLANCO", "NEGRO", "CUBO_AZUL", "CUBO_AMARILLO", "CUBO_ROJO"};
+    auto prueba = [&](const char* titulo) {
+      int bien = 0, total = 0;
+      std::string detalle;
+      // suelo gris (colonia) y los tres cubos en la pinza
+      for (int k = -1; k < 3; k++) {
+        cubos.clear();
+        if (k >= 0) { double gx, gy; delante(DIST_CUBO_CM, 0, gx, gy); cubos.push_back({gx, gy, k, true, -1, true, true}); }
+        eventos.clear();
+        ejecutar(T + 800, {{T + 10, "COLOR"}}, nullptr);
+        std::string vista = "?";
+        for (auto& e : eventos) { auto i = e.find("clase="); if (e.find("EV COLOR") == 0 && i != std::string::npos) vista = e.substr(i + 6, e.find(' ', i) - i - 6); }
+        const char* esperada = k < 0 ? "SUELO_GRIS" : NOM[3 + k];
+        const bool ok = vista == esperada || (k < 0 && (vista == "SUELO_BLANCO"));
+        bien += ok; total++;
+        detalle += std::string("  ") + esperada + "→" + vista + (ok ? " ✓" : " ✗");
+      }
+      printf("  %s: %d/%d%s\n", titulo, bien, total, detalle.c_str());
+      return bien;
+    };
+    reiniciarMundo(80, true);
+    cubos.clear();
+    X = 65; Y = 12; H = 90;   // el sensor mira el suelo gris de la colonia (lejos de las líneas)
+    ejecutar(3000, {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}}, nullptr);
+    ejecutar(T + 3000, {{T + 10, "PRUEBA BRAZO BAJAR"}}, nullptr);
+    const int sinCal = prueba("sin calibrar");
+    cubos.clear();
+    ejecutar(T + 5000, {{T + 10, "CAL SUELO_GRIS"}}, nullptr);
+    const int conGris = prueba("solo el suelo gris calibrado");
+    printf("\nRESULTADO COLORES: %s (sin calibrar %d/4, con el suelo gris %d/4)\n", conGris == 4 ? "OK" : "FALLO", sinCal, conGris);
+    if (conGris != 4) fallos++;
   }
   if (modo == "tirones") {
     printf("\n================ BRAZO: SUAVIDAD CON EL MANDO ================\n");

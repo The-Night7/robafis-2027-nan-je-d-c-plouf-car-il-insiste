@@ -48,7 +48,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
     [1000, 850, 260, 2100], [800, 200, 170, 1150], [220, 520, 260, 1000], [1000, 880, 300, 2200], [1000, 450, 200, 1650],
     [780, 210, 190, 1180], [70, 75, 70, 220]];
   let calMask = 0;
-  const LECTURA_ACTUAL = [430, 455, 410, 1280];
+  const LECTURA_ACTUAL = [560, 470, 225, 1400];   // suelo gris visto por un sensor «tintado»
   let manualV = 0, manualW = 0, manualT = 0;
   const listarParam = () => {
     Object.entries(param).forEach(([k, v]) => emitir(`EV PARAM ${k}=${v}`));
@@ -155,7 +155,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
 
   const sensores = setInterval(() => {
     if (!flujo || modo === "MARCHA") return;
-    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=SUELO_GRIS`);
+    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=${calMask & 1 ? "SUELO_GRIS" : "CUBO_AMARILLO"} ct=TARJ_NARANJA`);
   }, 200);
 
   setTimeout(() => ev(`HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0 colores=${calMask}`), 200);

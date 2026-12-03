@@ -110,8 +110,12 @@ static void ordenColor() {
   LecturaColor l;
   const uint32_t t0 = millis();
   while (!hwLeerColor(l)) if (millis() - t0 > 500) { respuesta(F("COLOR_ERR"), F("sin_sensor")); return; }
-  float d;
-  uint8_t c = colorClasificar(l, 0xFFFF, &d);
+  // Como en los partidos: en un yacimiento se compara con suelo y cubos, en la
+  // zona de observación solo con las tarjetas (cubo amarillo y tarjeta amarilla
+  // son casi iguales: mezclarlas no tiene sentido)
+  float d, dt;
+  uint8_t c = colorClasificar(l, MASCARA_YACIMIENTO, &d);
+  uint8_t ct = colorClasificar(l, MASCARA_TARJETA, &dt);
   evento(F("COLOR"));
   OUT.print(F(" r=")); OUT.print(l.r);
   OUT.print(F(" g=")); OUT.print(l.g);
@@ -119,6 +123,8 @@ static void ordenColor() {
   OUT.print(F(" c=")); OUT.print(l.c);
   OUT.print(F(" clase=")); OUT.print(nombreClase(c));
   OUT.print(F(" d=")); OUT.print(d, 3);
+  OUT.print(F(" tarjeta=")); OUT.print(nombreClase(ct));
+  OUT.print(F(" dt=")); OUT.print(dt, 3);
   finLinea();
 }
 
@@ -244,7 +250,9 @@ void sensoresEnviar() {
   OUT.print(F(" cc="));
   OUT.print(l.c);
   OUT.print(F(" cl="));
-  OUT.print(nombreClase(colorClasificar(l, 0xFFFF, &d)));
+  OUT.print(nombreClase(colorClasificar(l, MASCARA_YACIMIENTO, &d)));
+  OUT.print(F(" ct="));
+  OUT.print(nombreClase(colorClasificar(l, MASCARA_TARJETA, &d)));
   finLinea();
 }
 

@@ -3,7 +3,7 @@
 //  colores y parámetros. Todo se guarda en la EEPROM del robot (orden PARAM).
 // =============================================================================
 import type { Evento } from "./protocolo";
-import { CLASES, GRUPOS, NOMBRE, UMBRAL, colorCss, distancia, equivalentes, ranking, type Clase, type Rgbc } from "./colores";
+import { CLASES, GRUPOS, NOMBRE, UMBRAL, colorCss, distancia, equivalentes, ganancias, ranking, refNeutra, type Clase, type Rgbc } from "./colores";
 
 type Enviar = (linea: string) => Promise<void>;
 type Avisar = (txt: string) => void;
@@ -25,10 +25,13 @@ function pintarReferencias() {
   const avisos: string[] = [];
   const faltan = CLASES.filter((c) => !calibradas.has(c));
   if (faltan.length) avisos.push(`Sin calibrar (${faltan.length}): ${faltan.map((c) => NOMBRE[c]).join(", ")}. Con los valores por defecto el robot confunde los colores.`);
+  const gan = ganancias(refs, calibradas);
+  if (!calibradas.has("SUELO_GRIS") && !calibradas.has("SUELO_BLANCO"))
+    avisos.unshift("Empieza por el <b>suelo gris</b>: corrige el tinte de tu sensor para todos los demás colores (balance de blancos).");
   for (const g of GRUPOS) {
     for (let i = 0; i < g.clases.length; i++) for (let j = i + 1; j < g.clases.length; j++) {
-      const a = refs.get(g.clases[i]), b = refs.get(g.clases[j]);
-      if (!a || !b || equivalentes(g.clases[i], g.clases[j])) continue;
+      if (equivalentes(g.clases[i], g.clases[j])) continue;
+      const a = refNeutra(g.clases[i], refs, calibradas, gan), b = refNeutra(g.clases[j], refs, calibradas, gan);
       const d = distancia(a, b);
       if (d < 0.08) avisos.push(`⚠ ${NOMBRE[g.clases[i]]} y ${NOMBRE[g.clases[j]]} casi iguales (${d.toFixed(3)}) ${g.nombre}: recalibra las dos a la distancia real de trabajo (brazo abajo).`);
     }
@@ -39,18 +42,28 @@ function pintarReferencias() {
 
 function pintarDiagnostico(l: Rgbc) {
   const m = document.getElementById("dc-muestra");
-  if (m) m.style.background = colorCss(l);
-  const r = ranking(l, refs);
+  const gan = ganancias(refs, calibradas);
+  if (m) m.style.background = colorCss({ r: l.r * gan[0], g: l.g * gan[1], b: l.b * gan[2], c: l.c * gan[3] });
   const ver = document.getElementById("dc-veredicto");
   const lista = document.getElementById("dc-ranking");
-  if (!ver || !lista || r.length === 0) return;
-  const p = r[0];
-  const s = r.find((x) => !equivalentes(x.clase, p.clase) && x.clase !== p.clase);
-  if (p.d > UMBRAL) { ver.textContent = `No reconocido (lo más parecido: ${NOMBRE[p.clase]}, ${p.d.toFixed(3)}). Calibra esta muestra.`; ver.className = "mal"; }
-  else if (s && s.d - p.d < 0.05) { ver.textContent = `Ambiguo: ${NOMBRE[p.clase]} o ${NOMBRE[s.clase]} (diferencia ${(s.d - p.d).toFixed(3)})`; ver.className = "mal"; }
-  else { ver.textContent = `Ve: ${NOMBRE[p.clase]} (${p.d.toFixed(3)})`; ver.className = "ok"; }
-  lista.innerHTML = r.slice(0, 3).map((x) =>
-    `<li>${NOMBRE[x.clase]} ${x.d.toFixed(3)}${calibradas.has(x.clase) ? "" : " <i>(sin calibrar)</i>"}<span class="barra-d" style="width:${Math.max(4, 80 - x.d * 200)}px"></span></li>`).join("");
+  if (!ver || !lista) return;
+  // Como en los partidos: dos contextos separados (cubo/suelo en un yacimiento, tarjeta)
+  const lineas = GRUPOS.map((g) => {
+    const r = ranking(l, refs, calibradas, g.clases);
+    const p = r[0];
+    const s = r.find((x) => x.clase !== p.clase && !equivalentes(x.clase, p.clase));
+    let txt: string, ok: boolean;
+    if (p.d > UMBRAL) { txt = `no reconocido (lo más parecido: ${NOMBRE[p.clase]}, ${p.d.toFixed(3)})`; ok = false; }
+    else if (s && s.d - p.d < 0.03) { txt = `ambiguo: ${NOMBRE[p.clase]} o ${NOMBRE[s.clase]}`; ok = false; }
+    else { txt = `${NOMBRE[p.clase]} (${p.d.toFixed(3)})`; ok = true; }
+    return { g, txt, ok, r };
+  });
+  ver.textContent = `Como cubo / suelo: ${lineas[0].txt}`;
+  ver.className = lineas[0].ok ? "ok" : "mal";
+  lista.innerHTML =
+    `<li>Como tarjeta: <b class="${lineas[1].ok ? "ok" : "mal"}">${lineas[1].txt}</b></li>` +
+    lineas[0].r.slice(0, 3).map((x) =>
+      `<li>${NOMBRE[x.clase]} ${x.d.toFixed(3)}${calibradas.has(x.clase) ? "" : " <i>(sin calibrar)</i>"}<span class="barra-d" style="width:${Math.max(4, 80 - x.d * 200)}px"></span></li>`).join("");
 }
 
 /** Parámetros del robot tal y como los devolvió la orden PARAM */
@@ -348,7 +361,8 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
       $("s-l2").classList.toggle("negro", (lin & 2) !== 0);
       const cl = s.cl ?? "INDEFINIDO";
       $("s-muestra").style.background = COLOR_CLASE[cl] ?? "transparent";
-      $("s-clase").textContent = NOMBRE_CLASE[cl] ?? cl;
+      const ct = s.ct;
+      $("s-clase").textContent = (NOMBRE_CLASE[cl] ?? cl) + (ct ? ` · tarjeta: ${NOMBRE_CLASE[ct] ?? ct}` : "");
       $("s-raw").textContent = `Color bruto: R ${s.cr} · V ${s.cg} · A ${s.cb} · C ${s.cc}`;
       if (s.cr !== undefined) pintarDiagnostico({ r: Number(s.cr), g: Number(s.cg), b: Number(s.cb), c: Number(s.cc) });
     },

@@ -249,3 +249,4 @@ input[type="range"] { padding: 0; accent-color: var(--acento); }
 #dc-veredicto.mal { color: var(--peligro); }
 .dc-avisos { font-size: 12px; color: var(--peligro); }
 .dc-avisos:empty { display: none; }
+.dc-ranking b.ok { color: var(--ok); } .dc-ranking b.mal { color: var(--peligro); }
