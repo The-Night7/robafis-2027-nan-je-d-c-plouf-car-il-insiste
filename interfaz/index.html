@@ -81,6 +81,7 @@
           <button id="btn-reanudar-col" class="sec ancho">Reanudar desde la colonia</button>
         </div>
         <p class="ayuda">«Desde la colonia»: el mantenedor ha recolocado el robot en la marca de salida.</p>
+        <p id="mando-partido" class="ayuda mando-aviso" hidden>🎮 Mando conectado: <b>B (○)</b> o <b>Select</b> = parada de emergencia.</p>
         <button id="btn-fin" class="sec ancho">■ Fin de la ejecución</button>
       </div>
     </section>
@@ -169,6 +170,30 @@
         <div class="sensor"><span class="etiqueta">Color</span><b><span id="s-muestra" class="muestra"></span> <span id="s-clase">—</span></b></div>
       </div>
       <p class="ayuda" id="s-raw">Pulsos de los codificadores, rumbo en grados, ultrasonido en cm, línea negra = punto relleno.</p>
+    </section>
+
+    <!-- Pilotaje manual -->
+    <section class="tarjeta">
+      <div class="titulo-fila">
+        <h2>Pilotaje manual</h2>
+        <span id="mando-estado" class="pastilla apagada">Ningún mando</span>
+      </div>
+      <label class="casilla"><input type="checkbox" id="manual-activo" /> Activar (solo en reposo: prohibido durante un partido)</label>
+      <div class="manual">
+        <div class="palanca"><span id="manual-punto"></span></div>
+        <div>
+          <label class="campo">Velocidad máxima<input type="range" id="manual-vel" min="20" max="100" value="60" /></label>
+          <p class="ayuda" id="manual-lectura">avance 0 cm/s · giro 0 °/s</p>
+        </div>
+      </div>
+      <table class="teclas-mando">
+            <tr><td>Palanca izq. / flechas</td><td>avanzar · girar</td></tr>
+            <tr><td><b>A</b> (✕)</td><td>cerrar pinza</td></tr>
+            <tr><td><b>X</b> (□)</td><td>abrir pinza</td></tr>
+            <tr><td>Cruceta ↑ / <b>Y</b> (△) · ↓</td><td>subir · bajar brazo</td></tr>
+            <tr><td><b>B</b> (○) / Select</td><td class="rojo">parada de emergencia</td></tr>
+      </table>
+      <p class="ayuda">Si se suelta la palanca, se desconecta el mando o se pierde el enlace, el robot se para solo en 0,3 s. En reposo no hay geocerca: cuidado con los bordes.</p>
     </section>
 
     <!-- Asistente -->

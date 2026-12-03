@@ -5,6 +5,7 @@ import { conectarBle, conectarSerie, UUIDS_BLE_DEFECTO, type Enlace, type UuidsB
 import { crearSimulador } from "./simulador";
 import { Mapa } from "./mapa";
 import { crearPuesta } from "./puesta";
+import { crearMando } from "./mando";
 import {
   analizarLinea, describirEvento, prosperidad, COSTE, INFRAS, NOMBRE_ESTADO, NOMBRE_INFRA, NOMBRE_RECURSO,
   PUNTOS, ESTADOS, RECURSOS, type EstadoTerritorio, type Evento, type Modo, type Telemetria,
@@ -261,6 +262,8 @@ async function conectar(tipo: "serie" | "ble" | "sim") {
 }
 
 const puesta = crearPuesta(enviar, avisar, () => enlace !== null && (modo === "REPOSO" || modo === "FIN"));
+
+crearMando(enviar, () => modo, () => enlace !== null, () => parada());
 
 // Latido: el robot se pone en pausa si no recibe nada durante 3 s (FAQ 18)
 setInterval(() => { if (enlace) enlace.enviar("PING").catch(() => undefined); }, 500);

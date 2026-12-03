@@ -42,6 +42,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   };
   const enc: Record<string, number> = { IZQ: 0, DER: 0, PINZA: 0, BRAZO: 0 };
   let flujo = false;
+  let manualV = 0, manualW = 0, manualT = 0;
   const listarParam = () => {
     Object.entries(param).forEach(([k, v]) => emitir(`EV PARAM ${k}=${v}`));
     emitir(`EV PARAM_FIN n=${Object.keys(param).length}`);
@@ -115,6 +116,11 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
 
   let estadoPrevio = "";
   const reloj = setInterval(() => {
+    if (modo !== "MARCHA" && performance.now() - manualT < 300) {   // pilotaje manual
+      h += manualW * 0.1;
+      x += manualV * 0.1 * Math.cos((h * Math.PI) / 180);
+      y += manualV * 0.1 * Math.sin((h * Math.PI) / 180);
+    }
     if (modo === "MARCHA") {
       est = Math.max(0, est - (4 / 60) * 0.1);     // degradación del rival
       if (ruta.length === 0) planificar();
@@ -228,6 +234,11 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
       case "CERO":
         enc[(resto[0] ?? "").toUpperCase()] = 0;
         return ev("CERO_OK");
+      case "MANUAL": {
+        if (modo === "MARCHA" || modo === "PARADA") return ev("RECHAZADO txt=solo_parada_reanudar_fin");
+        manualV = Number(resto[0] ?? 0); manualW = Number(resto[1] ?? 0); manualT = performance.now();
+        return;
+      }
       case "REFERENCIAR":
         return setTimeout(() => ev("REFERENCIA brazo=U pinza=A"), 800);
       case "AUTO":

@@ -1,0 +1,121 @@
+// =============================================================================
+//  Mando (manette) y teclado
+// =============================================================================
+//  - En REPOSO, con «Pilotaje manual» activado: la palanca izquierda mueve el
+//    robot (arriba/abajo = avanzar/retroceder, izquierda/derecha = girar), A cierra
+//    la pinza, X la abre, cruceta ↑/↓ sube/baja el brazo. Flechas del teclado =
+//    palanca. Se envía «MANUAL v w» 10 veces por segundo; si se suelta o se pierde
+//    el mando, el robot se para solo en 300 ms.
+//  - Durante un PARTIDO el reglamento solo permite parada y reanudación: el mando
+//    sirve únicamente de PARADA DE EMERGENCIA (botón B / círculo o Select).
+// =============================================================================
+
+type Enviar = (linea: string) => Promise<void>;
+type Modo = () => string;   // modo actual del robot (REPOSO, MARCHA, PARADA, FIN...)
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// Índices del «standard gamepad mapping» del W3C (Xbox / PlayStation / genéricos)
+const B_A = 0, B_B = 1, B_X = 2, B_Y = 3, B_SELECT = 8, B_ARRIBA = 12, B_ABAJO = 13;
+const ZONA_MUERTA = 0.15;
+
+export interface Mando {
+  /** true si el mando está conectado */
+  conectado(): boolean;
+}
+
+export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boolean, parada: () => void): Mando {
+  let indice: number | null = null;
+  let previos: boolean[] = [];
+  let ultimoEnvio = 0;
+  let enMovimiento = false;
+  const teclas = new Set<string>();
+
+  const activo = () => $<HTMLInputElement>("manual-activo")?.checked ?? false;
+  const enReposo = () => ["REPOSO", "FIN"].includes(modo());
+  const escala = () => Number($<HTMLInputElement>("manual-vel")?.value ?? 60) / 100;
+
+  window.addEventListener("gamepadconnected", (e) => { indice = e.gamepad.index; pintarEstado(); });
+  window.addEventListener("gamepaddisconnected", (e) => {
+    if (indice === e.gamepad.index) indice = null;
+    pintarEstado();
+  });
+
+  // Flechas del teclado (solo con el pilotaje manual activado y fuera de un campo)
+  const enCampo = (e: KeyboardEvent) => !!(e.target as HTMLElement).closest("input, select, textarea");
+  document.addEventListener("keydown", (e) => {
+    if (!activo() || enCampo(e)) return;
+    if (e.key.startsWith("Arrow")) { teclas.add(e.key); e.preventDefault(); }
+  });
+  document.addEventListener("keyup", (e) => teclas.delete(e.key));
+  window.addEventListener("blur", () => teclas.clear());
+
+  function pintarEstado() {
+    if (indice === null || !navigator.getGamepads()[indice]) {
+      const primero = [...navigator.getGamepads()].find((g) => g && g.connected);
+      indice = primero ? primero.index : null;
+    }
+    const pad = indice !== null ? navigator.getGamepads()[indice] : null;
+    const el = $("mando-estado");
+    if (el) {
+      el.textContent = pad ? "🎮 Mando conectado" : "Sin mando: conéctalo y pulsa un botón";
+      el.title = pad ? pad.id : "";
+      el.className = `pastilla ${pad ? "ok" : "apagada"}`;
+    }
+    const p = $("mando-partido");
+    if (p) p.hidden = !pad;
+  }
+
+  function leer(): { v: number; w: number; pulsado: (b: number) => boolean } {
+    const pad = indice !== null ? navigator.getGamepads()[indice] : null;
+    let ax = 0, ay = 0;
+    const botones = pad ? pad.buttons.map((b) => b.pressed) : [];
+    if (pad) {
+      ax = Math.abs(pad.axes[0]) > ZONA_MUERTA ? pad.axes[0] : 0;
+      ay = Math.abs(pad.axes[1]) > ZONA_MUERTA ? pad.axes[1] : 0;
+    }
+    if (teclas.has("ArrowUp")) ay = -1;
+    if (teclas.has("ArrowDown")) ay = 1;
+    if (teclas.has("ArrowLeft")) ax = -1;
+    if (teclas.has("ArrowRight")) ax = 1;
+    const antes = previos;   // estado del ciclo anterior (copia antes de actualizar)
+    previos = botones;
+    const pulsado = (b: number) => !!botones[b] && !antes[b];
+    // curva cuadrática: más precisión cerca del centro
+    const curva = (x: number) => Math.sign(x) * x * x;
+    return { v: -curva(ay) * 25 * escala(), w: -curva(ax) * 140 * escala(), pulsado };
+  }
+
+  function bucle(t: number) {
+    const { v, w, pulsado } = leer();
+    if (conectadoRobot()) {
+      // Parada de emergencia: siempre disponible
+      if (pulsado(B_B) || pulsado(B_SELECT)) parada();
+      if (enReposo() && activo()) {
+        if (pulsado(B_A)) enviar("PRUEBA PINZA CERRAR");
+        if (pulsado(B_X)) enviar("PRUEBA PINZA ABRIR");
+        if (pulsado(B_ARRIBA) || pulsado(B_Y)) enviar("PRUEBA BRAZO SUBIR");
+        if (pulsado(B_ABAJO)) enviar("PRUEBA BRAZO BAJAR");
+        const mueve = Math.abs(v) > 0.3 || Math.abs(w) > 2;
+        if ((mueve || enMovimiento) && t - ultimoEnvio > 100) {
+          ultimoEnvio = t;
+          enviar(`MANUAL ${v.toFixed(1)} ${w.toFixed(0)}`).catch(() => undefined);
+          enMovimiento = mueve;   // tras soltar se envía un último «MANUAL 0 0»
+        }
+      }
+    }
+    const lv = $("manual-lectura");
+    if (lv) lv.textContent = `avance ${v.toFixed(1)} cm/s · giro ${w.toFixed(0)} °/s`;
+    const punto = $("manual-punto");
+    if (punto) {
+      punto.style.left = `${50 - (w / (140 * escala() || 1)) * 40}%`;
+      punto.style.top = `${50 - (v / (25 * escala() || 1)) * 40}%`;
+    }
+    requestAnimationFrame(bucle);
+  }
+  requestAnimationFrame(bucle);
+  setInterval(pintarEstado, 1500);   // algunos navegadores no avisan de la conexión
+  pintarEstado();
+
+  return { conectado: () => indice !== null };
+}

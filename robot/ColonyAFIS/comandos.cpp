@@ -17,6 +17,7 @@
 //    AUTO GIRO                    giro corto para detectar el signo del giroscopio
 //    AUTO MOTORES                 mide el modelo de cada oruga (el robot avanza ~30 cm)
 //    REFERENCIAR                  brazo arriba y pinza abierta contra sus topes (posición 0)
+//    MANUAL <v cm/s> <w °/s>      pilotaje con mando (repetir cada <300 ms, si no se para)
 //  Durante la ejecución (las ÚNICAS órdenes aceptadas, CDC §3.1):
 //    PARADA                  parada de emergencia
 //    REANUDAR [COLONIA]      reanudación (COLONIA = el mantenedor lo ha recolocado
@@ -251,7 +252,7 @@ static void procesar(char* linea) {
 
   if (!strcmp(orden, "PING")) return;
   if (!strcmp(orden, "PARADA")) {
-    if (R.modo == M_MARCHA || R.escenario == E_PRUEBA) paradaEmergencia(F("GOBERNADOR"));
+    if (R.modo == M_MARCHA || R.escenario == E_PRUEBA || manualActivo()) paradaEmergencia(F("GOBERNADOR"));
     else respuesta(F("PARADA"), F("ya_detenido"));
     return;
   }
@@ -310,6 +311,11 @@ static void procesar(char* linea) {
   }
   else if (!strcmp(orden, "AUTO")) P.prueba = !strncasecmp(resto, "MOTORES", 7) ? 8 : 7;
   else if (!strcmp(orden, "REFERENCIAR")) P.prueba = 9;
+  else if (!strcmp(orden, "MANUAL")) {
+    char* sv = strtok(resto, " ");
+    char* sw = strtok(nullptr, " ");
+    manualVel(sv ? atof(sv) : 0, sw ? atof(sw) : 0);
+  }
   else if (!strcmp(orden, "COLOR")) ordenColor();
   else if (!strcmp(orden, "REFS")) ordenRefs();
   else if (!strcmp(orden, "CAL")) ordenCal(resto);
@@ -371,6 +377,7 @@ void comandosIniciarEscenario(uint8_t escenario) {
   if (!R.tInicio) R.tInicio = 1;
   R.duracionMs = escenario == E_PARTIDA ? (uint32_t)conf.duracionS * 1000UL : 120000UL;
   R.escenario = (Escenario)escenario;
+  manualDetener();
   R.modo = M_MARCHA;
   flujoSensores = false;
   R.pausaEnlace = false;

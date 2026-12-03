@@ -195,6 +195,13 @@ genera `interfaz/dist/`, utilizable sin conexión a internet el día del concurs
 - **Diario** exportable en CSV (útil para el dossier de V&V).
 - **Puesta a punto**: sensores en vivo, asistente paso a paso, medidas, colores, todos los
   parámetros y terminal (ver sección 1).
+- **Mando (manette)** Xbox / PlayStation / genérico, o flechas del teclado: en reposo, con
+  «Pilotaje manual» activado, palanca izquierda = avanzar/girar (velocidad regulada), A = cerrar
+  pinza, X = abrir, cruceta ↑/Y = subir brazo, ↓ = bajar. El robot se para solo si no recibe
+  órdenes durante 0,3 s. **Durante un partido el mando solo sirve de parada de emergencia
+  (B / círculo o Select)**: el robot rechaza el pilotaje manual (CDC §3.1).
+- **Para cargar el firmware**, pulsar antes «Desconectar»: si la interfaz tiene el puerto
+  abierto, Arduino da «Device or resource busy».
 - Si la conexión se abre pero el robot no envía datos, la interfaz muestra qué comprobar.
 
 ---
@@ -211,7 +218,7 @@ PING                                             (latido cada 500 ms)
 ESTADO | COLOR | REFS | CAL <CLASE> | BORRAR_CAL
 PARAM | PARAM nombre=valor ... | PARAM_DEFECTO   (ajustes guardados en la EEPROM)
 SENSORES 1|0 | MOVER IZQ|DER|PINZA|BRAZO <pwm> <ms> | CERO PINZA|BRAZO | AUTO GIRO
-AUTO MOTORES | REFERENCIAR
+AUTO MOTORES | REFERENCIAR | MANUAL <v cm/s> <w °/s>   (solo en reposo)
 PRUEBA AVANZAR <cm> | PRUEBA GIRAR <°> | PRUEBA PINZA ABRIR|CERRAR | PRUEBA GIROSCOPIO
 ```
 

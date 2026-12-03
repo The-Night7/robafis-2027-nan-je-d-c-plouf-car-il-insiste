@@ -8,6 +8,8 @@
 // Orugas
 // ---------------------------------------------------------------------------
 static bool activo = false;
+static bool manual = false;                // pilotaje con mando en curso
+static uint32_t tManual = 0;
 static float refI = 0, refD = 0;           // consignas (cm/s)
 static float vI = 0, vD = 0, wGiro = 0;    // medidas filtradas
 static float intI = 0, intD = 0;           // integrales del regulador PI
@@ -61,8 +63,39 @@ void controlOrugas() {
   h0 = R.pose.h;
   wGiro = 0.6f * wGiro + 0.4f * w;
   if (!activo) return;
-  if (g_abortar && R.escenario != E_PRUEBA) { orugasParar(); return; }
+  if (g_abortar && R.escenario != E_PRUEBA && !manual) { orugasParar(); return; }
   hwMotores(regular(refI, vI, intI, FF_IZQ, ARRANQUE_IZQ, dt), regular(refD, vD, intD, FF_DER, ARRANQUE_DER, dt));
+}
+
+// ---------------------------------------------------------------------------
+// Pilotaje manual
+// ---------------------------------------------------------------------------
+void manualVel(float v, float w) {
+  v = constrain(v, -1.5f * VEL_CRUCERO, 1.5f * VEL_CRUCERO);
+  w = constrain(w, -GIRO_VEL_MAX, GIRO_VEL_MAX);
+  tManual = millis();
+  if (fabs(v) < 0.2f && fabs(w) < 1.0f) {   // palancas al centro: frenar y soltar
+    if (manual) orugasVel(0, 0);
+    return;
+  }
+  manual = true;
+  const float dv = w * DEG_TO_RAD * ANCHO_VIA_CM / 2;
+  orugasVel(v - dv, v + dv);
+}
+
+void manualDetener() {
+  if (!manual) return;
+  manual = false;
+  orugasParar();
+}
+
+bool manualActivo() { return manual; }
+
+void vigilarManual() {
+  if (!manual) return;
+  if (millis() - tManual > 300 || (fabs(velIzq()) < 0.5f && fabs(velDer()) < 0.5f && millis() - tManual > 150 && refI == 0 && refD == 0)) {
+    manualDetener();
+  }
 }
 
 // ---------------------------------------------------------------------------

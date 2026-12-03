@@ -214,3 +214,17 @@ table.infras { width: 100%; border-collapse: collapse; font-size: 13px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; }
 .chip small { color: var(--texto-suave); font-weight: 500; }
 .datos dd.alerta { color: var(--peligro); }
+
+/* ---- Pilotaje manual ---- */
+.manual { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: center; margin: 10px 0; }
+.palanca { position: relative; width: 120px; height: 120px; border-radius: 50%; background: var(--fondo); border: 2px solid var(--borde); }
+.palanca::before, .palanca::after { content: ""; position: absolute; background: var(--borde); }
+.palanca::before { left: 50%; top: 8px; bottom: 8px; width: 1px; }
+.palanca::after { top: 50%; left: 8px; right: 8px; height: 1px; }
+#manual-punto { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--acento); z-index: 1; transition: left .05s, top .05s; }
+.teclas-mando { font-size: 12px; border-collapse: collapse; width: 100%; }
+.teclas-mando td { padding: 2px 6px 2px 0; border-top: 1px solid var(--borde); }
+.teclas-mando td:first-child { color: var(--texto-suave); white-space: nowrap; }
+.teclas-mando .rojo { color: var(--peligro); font-weight: 600; }
+.mando-aviso { color: var(--texto); background: var(--fondo); border-radius: 8px; padding: 6px 8px; }
+input[type="range"] { padding: 0; accent-color: var(--acento); }

@@ -103,6 +103,7 @@ static uint32_t ultimoRx = 0;
 void marcarEnlace() { ultimoRx = millis(); }
 
 void paradaEmergencia(const __FlashStringHelper* motivo) {
+  manualDetener();
   orugasParar();
   hwPinzaPwm(0);
   hwBrazoPwm(0);
@@ -227,7 +228,8 @@ void tick() {
   seguridad();
   telemetriaEnviar();
   sensoresEnviar();
-  if (R.modo != M_MARCHA && R.escenario != E_PRUEBA) orugasParar();
+  vigilarManual();
+  if (R.modo != M_MARCHA && R.escenario != E_PRUEBA && !manualActivo()) orugasParar();
 }
 
 // ---------------------------------------------------------------------------

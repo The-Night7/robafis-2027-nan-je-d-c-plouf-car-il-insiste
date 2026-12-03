@@ -21,6 +21,14 @@ float velIzq();                           // velocidades medidas (cm/s)
 float velDer();
 float velGiro();                          // velocidad de giro medida (°/s, + = izquierda)
 
+// --- Pilotaje manual (mando), solo en reposo ------------------------------------
+// v en cm/s (+ = avanzar), w en °/s (+ = izquierda). Si no llega una orden nueva
+// en 300 ms el robot se para solo (mando desconectado, pérdida de enlace...).
+void manualVel(float v, float w);
+void manualDetener();
+bool manualActivo();
+void vigilarManual();
+
 // --- Pinza y brazo ----------------------------------------------------------------
 enum EstadoPinza : char { PZ_DESCONOCIDA = '?', PZ_ABIERTA = 'A', PZ_CERRADA = 'C', PZ_CUBO = 'K', PZ_MOVIENDO = 'M' };
 enum EstadoBrazo : char { BR_DESCONOCIDO = '?', BR_ARRIBA = 'U', BR_ABAJO = 'D', BR_MOVIENDO = 'M' };

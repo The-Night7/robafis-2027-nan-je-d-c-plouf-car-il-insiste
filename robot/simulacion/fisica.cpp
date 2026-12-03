@@ -255,6 +255,7 @@ static void paso() {
 static const std::vector<std::pair<uint32_t, std::string>>* guionActual = nullptr;
 static size_t iGuion = 0;
 static uint32_t tLimite = 0;
+static bool finAutomatico = true;   // enviar FIN al agotar el tiempo de una etapa
 static uint32_t tPing = 0;
 static bool enviarPing = true;
 static void gobernador() {
@@ -265,7 +266,7 @@ static void gobernador() {
     iGuion++;
   }
   if (enviarPing && T - tPing >= 500) { tPing = T; Serial3.inyectar("PING"); }
-  if (tLimite && T == tLimite) { printf("[%7.2f s] >>> FIN (límite de la simulación)\n", T / 1000.0); Serial3.inyectar("FIN"); }
+  if (finAutomatico && tLimite && T == tLimite) { printf("[%7.2f s] >>> FIN (límite de la simulación)\n", T / 1000.0); Serial3.inyectar("FIN"); }
 }
 
 uint32_t millis() {
@@ -481,6 +482,44 @@ int main(int argc, char** argv) {
     const bool ok = peorGiro < 3 && peorPivote < 2 && peorDist < 2 && peorLat < 2 && vacia && conCubo;
     printf("\nRESULTADO CONTROL: %s (giro peor %.1f°, pivote peor %.1f cm, distancia peor %.1f cm, lateral peor %.1f cm)\n",
            ok ? "OK" : "FALLO", peorGiro, peorPivote, peorDist, peorLat);
+    if (!ok) fallos++;
+  }
+  if (modo == "manual") {
+    printf("\n================ PILOTAJE MANUAL (mando) ================\n");
+    reiniciarMundo(80, true);
+    X = 65; Y = 40; H = 90;
+    cubos.clear();
+    std::vector<std::pair<uint32_t, std::string>> g = {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}};
+    ejecutar(4000, g, nullptr);
+    // 2 s de «palanca adelante» a 15 cm/s (una orden cada 100 ms, como la interfaz)
+    std::vector<std::pair<uint32_t, std::string>> adelante;
+    for (uint32_t t = T + 10; t < T + 2000; t += 100) adelante.push_back({t, "MANUAL 15 0"});
+    const double y0 = Y;
+    ejecutar(T + 2000, adelante, nullptr);
+    const double recorrido = Y - y0;
+    const double yCorte = Y;   // se dejan de enviar órdenes (mando desconectado)
+    ejecutar(T + 1000, {}, nullptr);
+    const double deriva = Y - yCorte;
+    // giro a la izquierda 1 s a 90 °/s
+    std::vector<std::pair<uint32_t, std::string>> gira;
+    for (uint32_t t = T + 10; t < T + 1000; t += 100) gira.push_back({t, "MANUAL 0 90"});
+    const double h0 = H;
+    ejecutar(T + 1500, gira, nullptr);
+    const double giro = H - h0;
+    // durante un partido (aquí, parado por emergencia), MANUAL debe ser rechazado
+    finAutomatico = false;
+    ejecutar(T + 4000, {{T + 10, "INICIO AUTOTEST"}, {T + 1500, "PARADA"}}, nullptr);
+    const double xp = X, yp = Y;
+    std::vector<std::pair<uint32_t, std::string>> prohibido;
+    for (uint32_t t = T + 10; t < T + 1500; t += 100) prohibido.push_back({t, "MANUAL 15 0"});
+    ejecutar(T + 1500, prohibido, nullptr);
+    finAutomatico = true;
+    const double movido = hypot(X - xp, Y - yp);
+    const bool rechazado = hayEvento("RECHAZADO");
+    printf("  2 s a 15 cm/s: %.1f cm (esperado ~28) | tras soltar el mando sigue %.1f cm | giro 1 s a 90°/s: %.0f° | MANUAL en partido mueve %.1f cm\n",
+           recorrido, deriva, giro, movido);
+    const bool ok = recorrido > 20 && recorrido < 34 && fabs(deriva) < 4 && giro > 70 && giro < 115 && movido < 0.5 && rechazado;
+    printf("\nRESULTADO MANUAL: %s\n", ok ? "OK" : "FALLO");
     if (!ok) fallos++;
   }
   printf("\n%s\n", fallos ? "HAY FALLOS" : "TODO CORRECTO");
