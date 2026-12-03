@@ -12,6 +12,7 @@ struct Pendiente {
   uint8_t motor;
   int16_t pwm;
   uint16_t ms;
+  bool silencio;           // MOVER ... S: sin evento (movimiento continuo con el mando)
 };
 extern Pendiente P;
 

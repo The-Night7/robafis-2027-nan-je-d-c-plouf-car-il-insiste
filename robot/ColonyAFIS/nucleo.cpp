@@ -591,13 +591,35 @@ Res volverA(float tx, float ty) {
 // Movimiento de un actuador (pinza o brazo) hacia una posición del codificador.
 // PWM proporcional a la distancia (zona lenta al final), mínimo para vencer el
 // rozamiento. Bloqueo = el codificador casi no se mueve durante 150 ms.
-struct ResAct { bool bloqueado; long pos; };
+struct ResAct { bool bloqueado; long pos; bool sinCodificador; };
+static bool avisoSinCod[4] = {false, false, false, false};
+
+// Motor cuyo codificador no cuenta (o sin codificador): se mueve durante un
+// tiempo fijo en el sentido pedido (pinzaMs / brazoMs).
+static Res moverPorTiempo(uint8_t m, int pwm, uint16_t ms, uint32_t t0) {
+  if (!avisoSinCod[m]) {
+    avisoSinCod[m] = true;
+    evento(F("AVISO"));
+    OUT.print(m == MOT_PINZA ? F(" txt=pinza_sin_codificador") : F(" txt=brazo_sin_codificador"));
+    finLinea();
+  }
+  while (millis() - t0 < ms) {
+    tick();
+    if (g_abortar) { hwMotorPwm(m, 0); return RES_ABORTADO; }
+    hwMotorPwm(m, pwm);
+  }
+  hwMotorPwm(m, 0);
+  return RES_OK;
+}
+
 static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutMs, ResAct& out) {
   const uint32_t t0 = millis();
   uint32_t tVel = t0, tLento = 0;
-  long pVel = hwPulsos(m);
+  const long pInicio = hwPulsos(m);
+  long pVel = pInicio;
   float vel = 1000;
   out.bloqueado = false;
+  out.sinCodificador = false;
   while (true) {
     tick();
     if (g_abortar && R.escenario != E_PRUEBA) { hwMotorPwm(m, 0); out.pos = hwPulsos(m); return RES_ABORTADO; }
@@ -610,6 +632,15 @@ static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutM
       vel = (p - pVel) * 1000.0f / (ahora - tVel);
       pVel = p;
       tVel = ahora;
+    }
+    // ¿el codificador no ha contado nada en 350 ms con el motor alimentado?
+    if (ahora - t0 > 350 && labs(p - pInicio) < 8) {
+      out.sinCodificador = true;
+      const int pwm = (objetivo > p ? 1 : -1) * pwmMax;
+      const uint16_t ms = m == MOT_BRAZO ? BRAZO_MS_SIN_COD : PINZA_MS_SIN_COD;
+      Res r = moverPorTiempo(m, pwm, ms, t0);
+      out.pos = hwPulsos(m);
+      return r;
     }
     if (ahora - t0 > 250 && fabs(vel) < 80) {
       if (!tLento) tLento = ahora;
@@ -660,7 +691,12 @@ Res pinzaCerrar() {
   Res r = moverActuador(MOT_PINZA, PINZA_PULSOS_CIERRE, PINZA_PWM, 1500, a);
   if (r != RES_OK) { estadoPinza = PZ_DESCONOCIDA; return r; }
   const long umbral = (PINZA_PULSOS_CIERRE + PINZA_PULSOS_CUBO) / 2;
-  if (a.bloqueado && a.pos > PINZA_PULSOS_CUBO / 3 && a.pos < umbral) {
+  if (a.sinCodificador) {
+    // sin codificador no se sabe si hay cubo: se supone que sí y el sensor de
+    // color lo confirma (identificarYDecidir abre la pinza si no ve un cubo)
+    estadoPinza = PZ_CUBO;
+    hwPinzaPwm(PINZA_PWM_SOSTENER);
+  } else if (a.bloqueado && a.pos > PINZA_PULSOS_CUBO / 3 && a.pos < umbral) {
     estadoPinza = PZ_CUBO;
     hwPinzaPwm(PINZA_PWM_SOSTENER);   // sigue apretando: si el cubo cae, se nota
   } else {

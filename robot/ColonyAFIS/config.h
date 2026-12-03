@@ -97,6 +97,8 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 #define PINZA_POR_TIEMPO      0       // 1 = sin codificador: se mueve durante PINZA_MS
 #define DEF_PINZA_PWM         200     // (EEPROM)
 #define DEF_PINZA_PWM_SOSTENER 70      // par para no soltar el cubo (EEPROM)
+#define DEF_PINZA_MS          700     // apertura/cierre completos si el motor no tiene codificador (EEPROM)
+#define DEF_BRAZO_MS          1200    // subida/bajada completas si el motor no tiene codificador (EEPROM)
 #define DEF_PINZA_TOPE        1       // 1 = al abrir, la pinza va hasta su tope mecánico y se pone a 0 (EEPROM)
 #define DEF_PINZA_PULSOS_CIERRE 900     // recorrido abierta -> cerrada en vacío (pulsos) (EEPROM)
 #define DEF_PINZA_PULSOS_CUBO  560     // posición en la que un cubo bloquea la pinza (EEPROM)

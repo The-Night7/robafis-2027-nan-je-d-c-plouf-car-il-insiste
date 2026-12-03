@@ -310,6 +310,8 @@ static void procesar(char* linea) {
     P.motor = m;
     P.pwm = constrain(atoi(spwm), -255, 255);
     P.ms = constrain(sms ? atoi(sms) : 300, 20, 3000);
+    char* ssil = strtok(nullptr, " ");
+    P.silencio = ssil && toupper(ssil[0]) == 'S';
     P.prueba = 6;
   }
   else if (!strcmp(orden, "AUTO")) P.prueba = !strncasecmp(resto, "MOTORES", 7) ? 8 : 7;

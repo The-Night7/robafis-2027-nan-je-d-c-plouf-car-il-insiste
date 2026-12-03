@@ -287,6 +287,7 @@ void delay(uint32_t ms) { while (ms--) millis(); }
 // Sensores
 // ---------------------------------------------------------------------------
 long simPulsos(int r) {
+  if (r == R_BRAZO && getenv("SIM_BRAZO_SIN_COD")) return 0;   // codificador que no cuenta
   if (r == R_IZQ && getenv("SIM_COD_IZQ_AL_REVES")) return -lround(pulsosR[r]);   // montaje distinto
   return lround(pulsosR[r]);
 }
@@ -538,6 +539,31 @@ int main(int argc, char** argv) {
            recorrido, deriva, giro, movido);
     const bool ok = recorrido > 20 && recorrido < 34 && fabs(deriva) < 4 && giro > 70 && giro < 115 && movido < 0.5 && rechazado;
     printf("\nRESULTADO MANUAL: %s\n", ok ? "OK" : "FALLO");
+    if (!ok) fallos++;
+  }
+  if (modo == "brazo") {
+    printf("\n================ BRAZO (mando mantenido y sin codificador) ================\n");
+    reiniciarMundo(80, true);
+    ejecutar(4000, {{500, "CONF DUR=360 EST=-1 ESTR=EQUILIBRADA YAC=???"}}, nullptr);
+    const double b0 = posBrazo;
+    std::vector<std::pair<uint32_t, std::string>> baja;
+    for (uint32_t t = T + 10; t < T + 1000; t += 120) baja.push_back({t, "MOVER BRAZO 150 160 S"});
+    ejecutar(T + 1300, baja, nullptr);
+    const double b1 = posBrazo;
+    std::vector<std::pair<uint32_t, std::string>> sube;
+    for (uint32_t t = T + 10; t < T + 1000; t += 120) sube.push_back({t, "MOVER BRAZO -190 160 S"});
+    ejecutar(T + 1300, sube, nullptr);
+    const double b2 = posBrazo;
+    const bool silencio = !hayEvento("MOVIDO");
+    ejecutar(T + 3000, {{T + 10, "PRUEBA BRAZO BAJAR"}}, nullptr);
+    const double b3 = posBrazo;
+    ejecutar(T + 3000, {{T + 10, "PRUEBA BRAZO SUBIR"}}, nullptr);
+    const double b4 = posBrazo;
+    printf("  mando: inicio %.0f -> bajar 1 s %.0f -> subir 1 s %.0f (sin eventos MOVIDO: %s)\n", b0, b1, b2, silencio ? "sí" : "no");
+    printf("  orden completa: bajar -> %.0f, subir -> %.0f (0 = tope arriba) | aviso sin codificador: %s\n",
+           b3, b4, hayEvento("brazo_sin_codificador") ? "sí" : "no");
+    const bool ok = b1 > b0 + 100 && b2 < b1 - 100 && silencio && b3 > 400 && b4 < 30;
+    printf("\nRESULTADO BRAZO: %s\n", ok ? "OK" : "FALLO");
     if (!ok) fallos++;
   }
   printf("\n%s\n", fallos ? "HAY FALLOS" : "TODO CORRECTO");

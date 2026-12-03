@@ -49,6 +49,7 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
   let indice: number | null = null;
   let previos: boolean[] = [];
   let ultimoEnvio = 0;
+  let ultimoBrazo = 0;
   let enMovimiento = false;
   const teclas = new Set<string>();
 
@@ -87,7 +88,7 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
     if (p) p.hidden = !pad;
   }
 
-  function leer(): { v: number; w: number; pulsado: (b: number) => boolean } {
+  function leer(): { v: number; w: number; pulsado: (b: number) => boolean; mantenido: (b: number) => boolean } {
     const pad = indice !== null ? navigator.getGamepads()[indice] : null;
     let ax = 0, ay = 0;
     const botones = pad ? pad.buttons.map((b) => b.pressed) : [];
@@ -113,21 +114,28 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
     const antes = previos;   // estado del ciclo anterior (copia antes de actualizar)
     previos = botones;
     const pulsado = (b: number) => !!botones[b] && !antes[b];
+    const mantenido = (b: number) => !!botones[b];
     // curva cuadrática: más precisión cerca del centro
     const curva = (x: number) => Math.sign(x) * x * x;
-    return { v: -curva(ay) * 25 * escala(), w: -curva(ax) * 140 * escala(), pulsado };
+    return { v: -curva(ay) * 25 * escala(), w: -curva(ax) * 140 * escala(), pulsado, mantenido };
   }
 
   function bucle(t: number) {
-    const { v, w, pulsado } = leer();
+    const { v, w, pulsado, mantenido } = leer();
     if (conectadoRobot()) {
       // Parada de emergencia: siempre disponible
       if (pulsado(B_B) || pulsado(B_SELECT)) parada();
       if (enReposo() && activo()) {
         if (pulsado(B_A)) enviar("PRUEBA PINZA CERRAR");
         if (pulsado(B_X)) enviar("PRUEBA PINZA ABRIR");
-        if (pulsado(B_ARRIBA) || pulsado(V_ARRIBA) || pulsado(B_Y) || pulsado(B_LB)) enviar("PRUEBA BRAZO SUBIR");
-        if (pulsado(B_ABAJO) || pulsado(V_ABAJO) || pulsado(B_RB)) enviar("PRUEBA BRAZO BAJAR");
+        // Brazo: se mueve MIENTRAS se mantiene pulsado (orden repetida cada 120 ms;
+        // al soltar, el motor se para solo). PWM > 0 = bajar.
+        const sube = mantenido(B_ARRIBA) || mantenido(V_ARRIBA) || mantenido(B_Y) || mantenido(B_LB);
+        const baja = mantenido(B_ABAJO) || mantenido(V_ABAJO) || mantenido(B_RB);
+        if ((sube || baja) && !(sube && baja) && t - ultimoBrazo > 120) {
+          ultimoBrazo = t;
+          enviar(`MOVER BRAZO ${sube ? -190 : 150} 160 S`).catch(() => undefined);
+        }
         const mueve = Math.abs(v) > 0.3 || Math.abs(w) > 2;
         if ((mueve || enMovimiento) && t - ultimoEnvio > 100) {
           ultimoEnvio = t;

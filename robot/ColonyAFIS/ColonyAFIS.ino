@@ -58,6 +58,7 @@ static void ejecutarPrueba() {
         hwMotorPwm(P.motor, P.pwm);
       }
       hwMotorPwm(P.motor, 0);
+      if (P.silencio) { R.escenario = E_NINGUNO; return; }   // mando: la siguiente orden sigue
       esperar(150);   // inercia
       evento(F("MOVIDO"));
       OUT.print(F(" motor="));

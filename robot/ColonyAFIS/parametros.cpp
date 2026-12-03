@@ -4,7 +4,7 @@
 
 Parametros CFG;
 
-static const uint16_t MAGIA_PARAM = 0x5A06;   // cambiar si cambia la estructura
+static const uint16_t MAGIA_PARAM = 0x5A07;   // cambiar si cambia la estructura
 static const int DIR_PARAM = 256;
 
 const DescParam PARAMS[] = {
@@ -51,6 +51,8 @@ const DescParam PARAMS[] = {
   {"brazoPwmBajar", 'h', &CFG.brazoPwmBajar},
   {"brazoTope", 'b', &CFG.brazoTope},
   {"giroscopio", 'b', &CFG.giroscopio},
+  {"pinzaMs", 'h', &CFG.pinzaMs},
+  {"brazoMs", 'h', &CFG.brazoMs},
   {"sepLinea", 'f', &CFG.sepLinea},
   {"pinzaPulsos", 'h', &CFG.pinzaPulsos},
   {"pinzaSostener", 'h', &CFG.pinzaSostener},
@@ -108,6 +110,8 @@ void parametrosDefecto() {
   CFG.brazoPwmBajar = DEF_BRAZO_PWM_BAJAR;
   CFG.brazoTope = DEF_BRAZO_TOPE;
   CFG.giroscopio = DEF_GIROSCOPIO;
+  CFG.pinzaMs = DEF_PINZA_MS;
+  CFG.brazoMs = DEF_BRAZO_MS;
   CFG.sepLinea = DEF_SEP_LINEA;
   CFG.pinzaPulsos = DEF_PINZA_PULSOS_CIERRE;
   CFG.pinzaSostener = DEF_PINZA_PWM_SOSTENER;

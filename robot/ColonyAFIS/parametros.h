@@ -52,6 +52,8 @@ struct Parametros {
   int16_t brazoPwmBajar;
   int8_t brazoTope;
   int8_t giroscopio;
+  int16_t pinzaMs;
+  int16_t brazoMs;
   float sepLinea;
   int16_t pinzaPulsos;
   int16_t pinzaSostener;
@@ -122,6 +124,8 @@ bool hwGiroPresente();
 #define BRAZO_PWM_BAJAR (CFG.brazoPwmBajar)
 #define BRAZO_TOPE (CFG.brazoTope)
 #define TIENE_GIROSCOPIO (CFG.giroscopio)
+#define PINZA_MS_SIN_COD (CFG.pinzaMs)
+#define BRAZO_MS_SIN_COD (CFG.brazoMs)
 #define SEP_LINEA_CM (CFG.sepLinea)
 #define PINZA_PULSOS_CIERRE (CFG.pinzaPulsos)
 #define PINZA_PWM_SOSTENER (CFG.pinzaSostener)
