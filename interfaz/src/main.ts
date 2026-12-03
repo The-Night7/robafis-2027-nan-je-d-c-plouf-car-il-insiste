@@ -275,7 +275,7 @@ async function conectar(tipo: "serie" | "ble" | "sim") {
     }, 4500);
   } catch (e) {
     const err = e as Error;
-    if (err.name !== "NotFoundError") avisar(`No se pudo conectar: ${err.message}`);
+    if (err.name !== "NotFoundError") avisar(`No se pudo conectar: ${err.message}`, 15000);
   }
   pintar();
 }

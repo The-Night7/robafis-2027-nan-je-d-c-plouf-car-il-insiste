@@ -97,33 +97,74 @@ export const UUIDS_BLE_DEFECTO: UuidsBle = {
   notificacion: "0000ffe2-0000-1000-8000-00805f9b34fb",
 };
 
+// Servicios serie BLE habituales: Makeblock, HM-10/CC2541 (FFE0), FFE5, FFF0,
+// Nordic UART. Se prueban todos y se eligen solas las características.
+const SERVICIOS_BLE = [
+  "0000ffe1-0000-1000-8000-00805f9b34fb",
+  "0000ffe0-0000-1000-8000-00805f9b34fb",
+  "0000ffe5-0000-1000-8000-00805f9b34fb",
+  "0000fff0-0000-1000-8000-00805f9b34fb",
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+];
+
 export async function conectarBle(uuids: UuidsBle, alRecibir: AlRecibir, alCerrar: AlCerrar): Promise<Enlace> {
-  if (!("bluetooth" in navigator)) throw new Error("Este navegador no admite Web Bluetooth (usar Chrome o Edge).");
-  const disp = await navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: [uuids.servicio],
-  });
-  const servidor = await disp.gatt!.connect();
-  const servicio = await servidor.getPrimaryService(uuids.servicio);
-  const esc = await servicio.getCharacteristic(uuids.escritura);
-  const not = await servicio.getCharacteristic(uuids.notificacion);
+  if (!("bluetooth" in navigator)) {
+    throw new Error("Web Bluetooth desactivado. En Linux: abre chrome://flags/#enable-experimental-web-platform-features, " +
+      "ponlo en «Enabled» y reinicia Chrome. (Firefox no lo admite.)");
+  }
+  const candidatos = [...new Set([uuids.servicio.toLowerCase(), ...SERVICIOS_BLE])];
+  const disp = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: candidatos });
+  let servidor: BluetoothRemoteGATTServer;
+  try {
+    servidor = await disp.gatt!.connect();
+  } catch (e) {
+    throw new Error(`No se pudo abrir la conexión con «${disp.name ?? "robot"}» (${(e as Error).message}). ` +
+      "¿Robot encendido con las pilas? Si Linux lo tiene conectado, prueba «bluetoothctl disconnect» y vuelve a intentarlo.");
+  }
+
+  // Búsqueda automática de una característica de notificación y otra de escritura
+  let esc: BluetoothRemoteGATTCharacteristic | null = null;
+  let not: BluetoothRemoteGATTCharacteristic | null = null;
+  const vistos: string[] = [];
+  for (const uuid of candidatos) {
+    let serv: BluetoothRemoteGATTService;
+    try { serv = await servidor.getPrimaryService(uuid); } catch { continue; }
+    vistos.push(uuid.slice(4, 8));
+    const cars = await serv.getCharacteristics();
+    const porUuid = (u: string) => cars.find((c) => c.uuid === u.toLowerCase());
+    const n = porUuid(uuids.notificacion) ?? cars.find((c) => c.properties.notify || c.properties.indicate);
+    const w = porUuid(uuids.escritura) ?? cars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+    if (n && w) { not = n; esc = w; break; }
+  }
+  if (!esc || !not) {
+    disp.gatt?.disconnect();
+    throw new Error(`«${disp.name ?? "dispositivo"}» no ofrece un servicio serie BLE conocido` +
+      (vistos.length ? ` (servicios vistos: ${vistos.join(", ")})` : "") + ". ¿Es el módulo Bluetooth del robot?");
+  }
+  const escritura = esc, notificacion = not;
+  const sinRespuesta = escritura.properties.writeWithoutResponse;
+
   const lineas = new Lineas(alRecibir);
   const dec = new TextDecoder();
-  not.addEventListener("characteristicvaluechanged", () => {
-    if (not.value) lineas.empujar(dec.decode(not.value));
+  notificacion.addEventListener("characteristicvaluechanged", () => {
+    if (notificacion.value) lineas.empujar(dec.decode(notificacion.value));
   });
-  await not.startNotifications();
+  await notificacion.startNotifications();
   let cerrandoYo = false;
   disp.addEventListener("gattserverdisconnected", () => { if (!cerrandoYo) alCerrar("Bluetooth desconectado"); });
   const cod = new TextEncoder();
-  // Cola: las escrituras GATT no pueden solaparse
+  // Cola: las escrituras GATT no pueden solaparse; trozos de 20 bytes (MTU BLE 4.0)
   let cola: Promise<void> = Promise.resolve();
   return {
     nombre: `Bluetooth BLE (${disp.name ?? "robot"})`,
     enviar(linea: string) {
       const datos = cod.encode(linea + "\n");
       cola = cola.then(async () => {
-        for (let i = 0; i < datos.length; i += 20) await esc.writeValueWithoutResponse(datos.slice(i, i + 20));
+        for (let i = 0; i < datos.length; i += 20) {
+          const trozo = datos.slice(i, i + 20);
+          if (sinRespuesta) await escritura.writeValueWithoutResponse(trozo);
+          else await escritura.writeValue(trozo);
+        }
       }).catch(() => undefined);
       return cola;
     },
