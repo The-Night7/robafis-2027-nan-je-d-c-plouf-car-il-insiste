@@ -144,17 +144,42 @@ export function analizarLinea(linea: string): Mensaje {
   return { clase: "TXT", texto: linea };
 }
 
+/** Qué significa cada parada automática y qué hacer */
+export const MOTIVOS: Record<string, string> = {
+  GOBERNADOR: "pedida desde la interfaz o el mando.",
+  LINEA_LIMITE: "llegaba al borde del terreno o a la colonia rival. Recolocar → Reanudar desde la colonia.",
+  GEOCERCA: "su posición estimada tocaba el borde. Recolocar → Reanudar desde la colonia.",
+  LINEA_INESPERADA: "ve una línea donde no debería: posición perdida. Recolocar → Reanudar desde la colonia.",
+  TIEMPO_YACIMIENTO: "casi 20 s en un yacimiento. Recolocar → Reanudar desde la colonia.",
+  DOS_YACIMIENTOS: "tocaba dos yacimientos. Recolocar → Reanudar desde la colonia.",
+  ORUGA_IZQ_AL_REVES: "la oruga izquierda va al revés de lo pedido: rehacer el paso 1 del asistente (Puesta a punto).",
+  ORUGA_DER_AL_REVES: "la oruga derecha va al revés de lo pedido: rehacer el paso 2 del asistente (Puesta a punto).",
+  ORUGA_IZQ_NO_SE_MUEVE: "la oruga izquierda no se mueve o su codificador no cuenta: pilas, cable del motor (6 hilos), paso 1 del asistente.",
+  ORUGA_DER_NO_SE_MUEVE: "la oruga derecha no se mueve o su codificador no cuenta: pilas, cable del motor (6 hilos), paso 2 del asistente.",
+};
+const AVISOS: Record<string, string> = {
+  ultrasonido_bloqueado: "El ultrasonido ve una pieza del robot en la salida (¿brazo o pinza delante?): se ignora en este partido. Mejor bajarlo o moverlo",
+  sin_giroscopio_la_posicion_derivara: "Sin giroscopio: la posición derivará en cada giro (revisar su cable)",
+  avance_timeout: "El robot no consigue avanzar (¿bloqueado? ¿orugas?)",
+  giro_timeout: "El robot no consigue girar (¿bloqueado? ¿orugas?)",
+  tarjeta_ilegible: "Tarjeta de estado ilegible: lo intentará más tarde",
+  sin_trayecto_seguro: "No encuentra un trayecto seguro: revisar las medidas del robot",
+};
+
 /** Texto legible de un evento para el diario */
 export function describirEvento(ev: Evento): string {
   const c = ev.campos;
   const rec = (s?: string) => NOMBRE_RECURSO[s ?? ""] ?? s ?? "?";
   const yac = (s?: string) => (s === undefined ? "?" : ["izquierdo", "central", "derecho"][Number(s)] ?? s);
   switch (ev.tipo) {
-    case "HOLA": return `Robot conectado (giroscopio ${c.giro === "1" ? "OK" : "AUSENTE"}, sensor de color ${c.color === "1" ? "OK" : "AUSENTE"})`;
+    case "HOLA": return `Robot conectado (giroscopio ${c.giro === "1" ? "OK" : "AUSENTE"}, sensor de color ${c.color === "1" ? "OK" : "AUSENTE"}, ajustes ${c.ajustes === "0" ? "POR DEFECTO" : "guardados"})`;
     case "CONF_OK": return `Configuración aceptada: ${c.dur} s, estabilidad ${c.est === "-1" ? "desconocida" : c.est}, estrategia ${c.estr}, yacimientos ${c.yac}`;
     case "CONF_ERR": return `Configuración rechazada (${c.txt})`;
     case "INICIO": return `Inicio: ${c.escenario === "AUTOTEST" ? "auto-test" : "partida estándar"}`;
-    case "PARADA": return `PARADA DE EMERGENCIA (${c.motivo ?? c.txt ?? ""})`;
+    case "PARADA": {
+      const m = c.motivo ?? c.txt ?? "";
+      return `PARADA DE EMERGENCIA (${m})${MOTIVOS[m] ? " — " + MOTIVOS[m] : ""}`;
+    }
     case "REANUDADO": return `Reanudación (${c.pos === "COLONIA" ? "desde la colonia" : "en el sitio"})`;
     case "FIN": return `Fin de la ejecución (${c.motivo ?? c.txt ?? ""})`;
     case "OBJETIVO": return c.zona ? `Zona objetivo: ${c.zona} con ${rec(c.tipo)}` : `Objetivo: yacimiento ${yac(c.yac)}`;
@@ -169,7 +194,7 @@ export function describirEvento(ev: Evento): string {
     case "ENLACE_PERDIDO": return "Enlace perdido: robot en pausa de seguridad";
     case "ENLACE_RECUPERADO": return "Enlace recuperado";
     case "AUTOTEST_FIN": return c.ok === "1" ? `Auto-test TERMINADO con éxito (${c.t} s)` : "Auto-test FALLIDO";
-    case "AVISO": return `Aviso: ${c.txt}`;
+    case "AVISO": return AVISOS[c.txt] ? `⚠ ${AVISOS[c.txt]}${c.d ? ` (${c.d} cm)` : ""}` : `Aviso: ${c.txt}`;
     case "CAL": return `Calibración ${c.clase}: R=${c.r} V=${c.g} A=${c.b} C=${c.c}`;
     case "COLOR": return `Color: ${c.clase} (R=${c.r} V=${c.g} A=${c.b} C=${c.c}, d=${c.d})`;
     case "REF": return `Referencia ${c.clase}: R=${c.r} V=${c.g} A=${c.b} C=${c.c}`;

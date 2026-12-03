@@ -228,3 +228,10 @@ table.infras { width: 100%; border-collapse: collapse; font-size: 13px; }
 .teclas-mando .rojo { color: var(--peligro); font-weight: 600; }
 .mando-aviso { color: var(--texto); background: var(--fondo); border-radius: 8px; padding: 6px 8px; }
 input[type="range"] { padding: 0; accent-color: var(--acento); }
+
+/* ---- Avisos permanentes del robot ---- */
+.avisos-robot { margin: 12px 20px 0; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--peligro) 12%, var(--tarjeta)); border: 1px solid color-mix(in srgb, var(--peligro) 40%, transparent); }
+.avisos-robot ul { margin: 0; padding-left: 18px; }
+.avisos-robot li { margin: 2px 0; }
+.avisos-robot b { color: var(--peligro); }
+@media (max-width: 700px) { .avisos-robot { margin: 10px 16px 0; } }

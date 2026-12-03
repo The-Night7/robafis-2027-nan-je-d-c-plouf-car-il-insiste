@@ -135,7 +135,31 @@ uint32_t msRestantes() {
   uint32_t t = msTranscurridos();
   return t >= R.duracionMs ? 0 : R.duracionMs - t;
 }
-float distanciaObstaculo() { return hwDistanciaUS(); }
+static bool usBloqueado = false;
+float distanciaObstaculo() { return usBloqueado ? 999 : hwDistanciaUS(); }
+
+// Antes de salir: en la marca de salida no hay nada delante. Si el ultrasonido
+// ve algo cerca, es una pieza del propio robot (brazo, pinza): se ignora el
+// ultrasonido en este partido en vez de quedarse bloqueado.
+void comprobarAntesDeSalir() {
+  usBloqueado = false;
+  if (!USAR_ULTRASONIDO) return;
+  uint8_t cerca = 0;
+  float minimo = 999;
+  for (uint8_t i = 0; i < 6; i++) {
+    if (esperar(70) != RES_OK) return;
+    const float d = hwDistanciaUS();
+    minimo = min(minimo, d);
+    if (d < OBSTACULO_CM + 4) cerca++;
+  }
+  if (cerca >= 4) {
+    usBloqueado = true;
+    evento(F("AVISO"));
+    OUT.print(F(" txt=ultrasonido_bloqueado d="));
+    OUT.print((int)minimo);
+    finLinea();
+  }
+}
 uint32_t msEnYacimiento() { return R.yacActual >= 0 ? millis() - R.tEntradaYac : 0; }
 
 static uint8_t lineaPrev = 0;

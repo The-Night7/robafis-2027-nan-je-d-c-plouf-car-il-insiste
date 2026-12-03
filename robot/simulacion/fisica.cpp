@@ -280,7 +280,10 @@ void delay(uint32_t ms) { while (ms--) millis(); }
 // ---------------------------------------------------------------------------
 // Sensores
 // ---------------------------------------------------------------------------
-long simPulsos(int r) { return lround(pulsosR[r]); }
+long simPulsos(int r) {
+  if (r == R_IZQ && getenv("SIM_COD_IZQ_AL_REVES")) return -lround(pulsosR[r]);   // montaje distinto
+  return lround(pulsosR[r]);
+}
 void simFijarPulsos(int r, long p) {   // poner a cero cambia la referencia del codificador
   if (r == R_PINZA) offPinza = posPinza - p;
   if (r == R_BRAZO) offBrazo = posBrazo - p;
@@ -294,7 +297,7 @@ double simRumboGiroscopio() {
   return a;
 }
 bool simGiroscopioPresente() { return giroscopioPresente; }
-double simUltrasonido() { return 400; }
+double simUltrasonido() { return getenv("SIM_US_BLOQUEADO") ? 10 : 400; }   // brazo delante del sensor
 uint8_t simSigueLineas() {
   double ax, ay, bx, by;
   delante(DIST_LINEA_CM, 0.7, ax, ay);

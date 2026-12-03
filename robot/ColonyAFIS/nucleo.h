@@ -67,6 +67,7 @@ void marcarEnlace();
 uint32_t msRestantes();
 uint32_t msTranscurridos();
 float distanciaObstaculo();
+void comprobarAntesDeSalir();
 uint32_t msEnYacimiento();
 
 // --- Movimiento -------------------------------------------------------------

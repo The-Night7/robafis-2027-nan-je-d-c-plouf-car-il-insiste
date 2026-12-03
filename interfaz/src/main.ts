@@ -81,8 +81,27 @@ function recibir(linea: string) {
   if (m.clase === "EV") alEvento(m.ev);
 }
 
+// Problemas de la puesta a punto, mostrados de forma permanente
+const problemas = { ajustes: false, giro: false, color: false };
+function pintarProblemas() {
+  const l: string[] = [];
+  if (problemas.ajustes) l.push("<b>Ajustes por defecto</b>: el robot no ha pasado la puesta a punto (o el firmware acaba de cambiar). Pestaña «Puesta a punto»: asistente pasos 1 a 9 y calibración de las orugas antes de jugar.");
+  if (problemas.giro) l.push("<b>Giroscopio no detectado</b>: revisa su cable. Sin él la posición deriva en cada giro y un partido completo no es fiable.");
+  if (problemas.color) l.push("<b>Sensor de color no detectado</b>: el robot no podrá identificar los cubos ni la tarjeta.");
+  const b = $("avisos-robot");
+  b.hidden = l.length === 0 || !enlace;
+  b.innerHTML = `<ul>${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+}
+
 function alEvento(ev: Evento) {
   const c = ev.campos;
+  if (ev.tipo === "HOLA" || ev.tipo === "ESTADO") {
+    if (c.ajustes !== undefined) problemas.ajustes = c.ajustes === "0";
+    if (c.giro !== undefined) problemas.giro = c.giro === "0";
+    if (c.color !== undefined) problemas.color = c.color === "0";
+    pintarProblemas();
+  }
+  if (ev.tipo === "PARAM_OK") { problemas.ajustes = false; pintarProblemas(); }
   if (puesta.alEvento(ev)) return;   // parámetros: no van al diario
   switch (ev.tipo) {
     case "INICIO":
@@ -97,7 +116,7 @@ function alEvento(ev: Evento) {
     case "CONSTRUIDO": bonus.construccion = true; break;
     case "TERRITORIO": if (c.fuente === "TARJETA") bonus.estado = true; break;
     case "CONF_OK": $("conf-estado").textContent = "✔ Configuración recibida por el robot"; break;
-    case "PARADA": if (c.motivo && c.motivo !== "GOBERNADOR") avisar(`Parada automática del robot: ${c.motivo}`); break;
+    case "PARADA": if (c.motivo && c.motivo !== "GOBERNADOR") avisar(`Parada automática: ${describirEvento(ev).replace(/^PARADA DE EMERGENCIA /, "")}`, 12000); break;
     case "AUTOTEST_FIN": avisar(c.ok === "1" ? `Auto-test terminado en ${c.t} s ✔` : "Auto-test fallido"); break;
     case "ENLACE_PERDIDO": avisar("El robot ha perdido el enlace: pausa de seguridad"); break;
   }
@@ -231,6 +250,7 @@ function pintar() {
 // -----------------------------------------------------------------------------
 function alCerrar(motivo: string) {
   enlace = null;
+  $("avisos-robot").hidden = true;
   tel = null;
   modo = "DESCONECTADO";
   avisar(motivo);

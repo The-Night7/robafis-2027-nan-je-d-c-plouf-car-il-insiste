@@ -167,6 +167,8 @@ void setup() {
   OUT.print(hwGiroPresente() ? 1 : 0);
   OUT.print(F(" color="));
   OUT.print(hwColorPresente() ? 1 : 0);
+  OUT.print(F(" ajustes="));
+  OUT.print(parametrosGuardados ? 1 : 0);
   finLinea();
 }
 
@@ -196,6 +198,7 @@ void loop() {
   if (R.modo == M_MARCHA && !g_abortar) {
     // estado de la pinza o del brazo desconocido: se releen contra sus topes
     if (estadoPinza == PZ_DESCONOCIDA || estadoBrazo == BR_DESCONOCIDO) referenciarActuadores();
+    if (R.tInicio && millis() - R.tInicio < 8000) comprobarAntesDeSalir();
     if (R.modo == M_MARCHA && !g_abortar) {
       if (R.escenario == E_PARTIDA) ejecutarPartida();
       else if (R.escenario == E_AUTOTEST) ejecutarAutotest();

@@ -97,6 +97,8 @@ static void ordenEstado() {
   OUT.print(hwGiroPresente() ? 1 : 0);
   OUT.print(F(" color="));
   OUT.print(hwColorPresente() ? 1 : 0);
+  OUT.print(F(" ajustes="));
+  OUT.print(parametrosGuardados ? 1 : 0);
   OUT.print(F(" version=1.0"));
   finLinea();
 }

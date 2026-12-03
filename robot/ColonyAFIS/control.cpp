@@ -48,6 +48,25 @@ static int regular(float ref, float v, float& integ, float ff, int arranque, flo
   return constrain((int)pwm, -255, 255);
 }
 
+// Una oruga a la que se pide moverse (> 4 cm/s) pero que no se mueve o va al
+// revés durante 0,7 s: motor sin pilas, sentido o codificador mal configurado...
+// Sin esta vigilancia, un codificador al revés haría que el regulador acelerase
+// al máximo en la dirección equivocada.
+static float tFalloI = 0, tFalloD = 0;
+static void vigilarOrugas(float dt) {
+  auto mal = [](float ref, float v) { return fabs(ref) > 4 && v * (ref > 0 ? 1 : -1) < 1.0f; };
+  tFalloI = mal(refI, vI) ? tFalloI + dt : 0;
+  tFalloD = mal(refD, vD) ? tFalloD + dt : 0;
+  if (tFalloI < 0.7f && tFalloD < 0.7f) return;
+  const bool izq = tFalloI >= 0.7f;
+  const float ref = izq ? refI : refD, v = izq ? vI : vD;
+  const bool alReves = v * (ref > 0 ? 1 : -1) < -1.5f;
+  tFalloI = tFalloD = 0;
+  if (izq) paradaEmergencia(alReves ? F("ORUGA_IZQ_AL_REVES") : F("ORUGA_IZQ_NO_SE_MUEVE"));
+  else paradaEmergencia(alReves ? F("ORUGA_DER_AL_REVES") : F("ORUGA_DER_NO_SE_MUEVE"));
+  if (R.escenario == E_PRUEBA || manual) { manualDetener(); g_abortar = true; }
+}
+
 void controlOrugas() {
   const uint32_t ahora = millis();
   if (ahora - t0 < 15) return;
@@ -64,6 +83,7 @@ void controlOrugas() {
   wGiro = 0.6f * wGiro + 0.4f * w;
   if (!activo) return;
   if (g_abortar && R.escenario != E_PRUEBA && !manual) { orugasParar(); return; }
+  vigilarOrugas(dt);
   hwMotores(regular(refI, vI, intI, FF_IZQ, ARRANQUE_IZQ, dt), regular(refD, vD, intD, FF_DER, ARRANQUE_DER, dt));
 }
 

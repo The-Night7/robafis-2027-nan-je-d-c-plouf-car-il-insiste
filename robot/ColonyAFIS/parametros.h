@@ -69,6 +69,7 @@ extern const uint8_t N_PARAMS;
 
 void parametrosDefecto();
 void parametrosCargar();      // al arrancar (si la EEPROM es válida)
+extern bool parametrosGuardados;   // false = valores por defecto, puesta a punto no hecha
 void parametrosGuardar();
 const DescParam* parametroPorNombre(const char* n);
 bool parametroAsignar(const DescParam* d, const char* valor);

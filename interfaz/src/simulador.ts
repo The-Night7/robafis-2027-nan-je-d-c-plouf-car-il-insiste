@@ -151,7 +151,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
     emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=420 cg=470 cb=400 cc=1300 cl=SUELO_GRIS`);
   }, 200);
 
-  setTimeout(() => ev("HOLA robot=SIMULADOR version=1.0 giro=1 color=1"), 200);
+  setTimeout(() => ev("HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0"), 200);
 
   function procesar(linea: string) {
     const [orden, ...resto] = linea.trim().split(/\s+/);

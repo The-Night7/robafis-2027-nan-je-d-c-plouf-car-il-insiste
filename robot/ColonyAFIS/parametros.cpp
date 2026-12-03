@@ -116,14 +116,18 @@ void parametrosDefecto() {
   CFG.tarjetaBrazo = DEF_TARJETA_CON_BRAZO_BAJADO;
 }
 
+bool parametrosGuardados = false;
+
 void parametrosCargar() {
   parametrosDefecto();
   uint16_t m;
   EEPROM.get(DIR_PARAM, m);
-  if (m == MAGIA_PARAM) EEPROM.get(DIR_PARAM + 2, CFG);
+  parametrosGuardados = (m == MAGIA_PARAM);
+  if (parametrosGuardados) EEPROM.get(DIR_PARAM + 2, CFG);
 }
 
 void parametrosGuardar() {
+  parametrosGuardados = true;
   EEPROM.put(DIR_PARAM, MAGIA_PARAM);
   EEPROM.put(DIR_PARAM + 2, CFG);
 }
