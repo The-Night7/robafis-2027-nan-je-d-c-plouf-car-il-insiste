@@ -15,8 +15,29 @@ type Modo = () => string;   // modo actual del robot (REPOSO, MARCHA, PARADA, FI
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-// Índices del «standard gamepad mapping» del W3C (Xbox / PlayStation / genéricos)
-const B_A = 0, B_B = 1, B_X = 2, B_Y = 3, B_SELECT = 8, B_ARRIBA = 12, B_ABAJO = 13;
+// Índices del «standard gamepad mapping» del W3C (Xbox / PlayStation / genéricos).
+// Brazo: subir = cruceta ↑, Y o LB · bajar = cruceta ↓ o RB
+const B_A = 0, B_B = 1, B_X = 2, B_Y = 3, B_LB = 4, B_RB = 5, B_SELECT = 8, B_ARRIBA = 12, B_ABAJO = 13;
+// Botones «virtuales» para la cruceta cuando el mando la envía como eje (Linux,
+// mandos sin «standard mapping»)
+const V_ARRIBA = 40, V_ABAJO = 41;
+
+/** Cruceta vertical leída de los ejes: -1 arriba, +1 abajo, 0 nada */
+function crucetaEje(pad: Gamepad): number {
+  if (pad.mapping === "standard") return 0;
+  // a) eje vertical de la cruceta (habitual: ejes 7 o 5)
+  for (const i of [7, 5]) {
+    const v = pad.axes[i];
+    if (v !== undefined && Math.abs(v) > 0.5 && Math.abs(v) <= 1.01) return v > 0 ? 1 : -1;
+  }
+  // b) «hat switch» en el eje 9: arriba ≈ -1, abajo ≈ 0.14, reposo ≈ 1.28
+  const h = pad.axes[9];
+  if (h !== undefined) {
+    if (Math.abs(h + 1) < 0.1 || Math.abs(h - 1) < 0.1 || Math.abs(h + 0.71) < 0.1) return -1;   // ↑ (o ↑ en diagonal)
+    if (Math.abs(h - 0.14) < 0.1 || Math.abs(h + 0.14) < 0.1 || Math.abs(h - 0.43) < 0.1) return 1; // ↓
+  }
+  return 0;
+}
 const ZONA_MUERTA = 0.15;
 
 export interface Mando {
@@ -71,6 +92,17 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
     let ax = 0, ay = 0;
     const botones = pad ? pad.buttons.map((b) => b.pressed) : [];
     if (pad) {
+      const c = crucetaEje(pad);
+      botones[V_ARRIBA] = c < 0;
+      botones[V_ABAJO] = c > 0;
+      const diag = $("mando-diag");
+      if (diag) {
+        const pulsados = pad.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
+        diag.textContent = `Chrome recibe — botones: ${pulsados.length ? pulsados.join(" ") : "ninguno"} · ejes: ` +
+          pad.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join(" ") + (pad.mapping === "standard" ? "" : " · (mapeo no estándar)");
+      }
+    }
+    if (pad) {
       ax = Math.abs(pad.axes[0]) > ZONA_MUERTA ? pad.axes[0] : 0;
       ay = Math.abs(pad.axes[1]) > ZONA_MUERTA ? pad.axes[1] : 0;
     }
@@ -94,8 +126,8 @@ export function crearMando(enviar: Enviar, modo: Modo, conectadoRobot: () => boo
       if (enReposo() && activo()) {
         if (pulsado(B_A)) enviar("PRUEBA PINZA CERRAR");
         if (pulsado(B_X)) enviar("PRUEBA PINZA ABRIR");
-        if (pulsado(B_ARRIBA) || pulsado(B_Y)) enviar("PRUEBA BRAZO SUBIR");
-        if (pulsado(B_ABAJO)) enviar("PRUEBA BRAZO BAJAR");
+        if (pulsado(B_ARRIBA) || pulsado(V_ARRIBA) || pulsado(B_Y) || pulsado(B_LB)) enviar("PRUEBA BRAZO SUBIR");
+        if (pulsado(B_ABAJO) || pulsado(V_ABAJO) || pulsado(B_RB)) enviar("PRUEBA BRAZO BAJAR");
         const mueve = Math.abs(v) > 0.3 || Math.abs(w) > 2;
         if ((mueve || enMovimiento) && t - ultimoEnvio > 100) {
           ultimoEnvio = t;

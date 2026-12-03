@@ -235,3 +235,4 @@ input[type="range"] { padding: 0; accent-color: var(--acento); }
 .avisos-robot li { margin: 2px 0; }
 .avisos-robot b { color: var(--peligro); }
 @media (max-width: 700px) { .avisos-robot { margin: 10px 16px 0; } }
+.mando-diag { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 11px; word-break: break-word; }
