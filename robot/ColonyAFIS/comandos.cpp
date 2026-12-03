@@ -99,6 +99,8 @@ static void ordenEstado() {
   OUT.print(hwColorPresente() ? 1 : 0);
   OUT.print(F(" ajustes="));
   OUT.print(parametrosGuardados ? 1 : 0);
+  OUT.print(F(" colores="));
+  OUT.print(colorCalibradas());
   OUT.print(F(" version=1.0"));
   finLinea();
 }
@@ -129,6 +131,7 @@ static void ordenRefs() {
     OUT.print(F(" g=")); OUT.print(l.g);
     OUT.print(F(" b=")); OUT.print(l.b);
     OUT.print(F(" c=")); OUT.print(l.c);
+    OUT.print(F(" cal=")); OUT.print((colorCalibradas() >> i) & 1);
     finLinea();
   }
 }

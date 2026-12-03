@@ -3,11 +3,55 @@
 //  colores y parámetros. Todo se guarda en la EEPROM del robot (orden PARAM).
 // =============================================================================
 import type { Evento } from "./protocolo";
+import { CLASES, GRUPOS, NOMBRE, UMBRAL, colorCss, distancia, equivalentes, ranking, type Clase, type Rgbc } from "./colores";
 
 type Enviar = (linea: string) => Promise<void>;
 type Avisar = (txt: string) => void;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Referencias de color del robot (orden REFS) y clases calibradas de verdad */
+const refs = new Map<Clase, Rgbc>();
+const calibradas = new Set<Clase>();
+
+function pintarReferencias() {
+  document.querySelectorAll<HTMLButtonElement>("#botones-cal button[data-clase]").forEach((b) => {
+    const c = b.dataset.clase as Clase;
+    b.classList.toggle("calibrado", calibradas.has(c));
+    b.classList.toggle("sin-calibrar", !calibradas.has(c));
+    b.title = calibradas.has(c) ? "Calibrado con tu sensor" : "Sin calibrar: valor por defecto aproximado";
+  });
+  // Pares que el robot tiene que distinguir y que se parecen demasiado
+  const avisos: string[] = [];
+  const faltan = CLASES.filter((c) => !calibradas.has(c));
+  if (faltan.length) avisos.push(`Sin calibrar (${faltan.length}): ${faltan.map((c) => NOMBRE[c]).join(", ")}. Con los valores por defecto el robot confunde los colores.`);
+  for (const g of GRUPOS) {
+    for (let i = 0; i < g.clases.length; i++) for (let j = i + 1; j < g.clases.length; j++) {
+      const a = refs.get(g.clases[i]), b = refs.get(g.clases[j]);
+      if (!a || !b || equivalentes(g.clases[i], g.clases[j])) continue;
+      const d = distancia(a, b);
+      if (d < 0.08) avisos.push(`⚠ ${NOMBRE[g.clases[i]]} y ${NOMBRE[g.clases[j]]} casi iguales (${d.toFixed(3)}) ${g.nombre}: recalibra las dos a la distancia real de trabajo (brazo abajo).`);
+    }
+  }
+  const el = document.getElementById("dc-avisos");
+  if (el) el.innerHTML = avisos.map((a) => `<div>${a}</div>`).join("");
+}
+
+function pintarDiagnostico(l: Rgbc) {
+  const m = document.getElementById("dc-muestra");
+  if (m) m.style.background = colorCss(l);
+  const r = ranking(l, refs);
+  const ver = document.getElementById("dc-veredicto");
+  const lista = document.getElementById("dc-ranking");
+  if (!ver || !lista || r.length === 0) return;
+  const p = r[0];
+  const s = r.find((x) => !equivalentes(x.clase, p.clase) && x.clase !== p.clase);
+  if (p.d > UMBRAL) { ver.textContent = `No reconocido (lo más parecido: ${NOMBRE[p.clase]}, ${p.d.toFixed(3)}). Calibra esta muestra.`; ver.className = "mal"; }
+  else if (s && s.d - p.d < 0.05) { ver.textContent = `Ambiguo: ${NOMBRE[p.clase]} o ${NOMBRE[s.clase]} (diferencia ${(s.d - p.d).toFixed(3)})`; ver.className = "mal"; }
+  else { ver.textContent = `Ve: ${NOMBRE[p.clase]} (${p.d.toFixed(3)})`; ver.className = "ok"; }
+  lista.innerHTML = r.slice(0, 3).map((x) =>
+    `<li>${NOMBRE[x.clase]} ${x.d.toFixed(3)}${calibradas.has(x.clase) ? "" : " <i>(sin calibrar)</i>"}<span class="barra-d" style="width:${Math.max(4, 80 - x.d * 200)}px"></span></li>`).join("");
+}
 
 /** Parámetros del robot tal y como los devolvió la orden PARAM */
 const params = new Map<string, string>();
@@ -246,6 +290,18 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
           if (k) params.set(k, v);
           return true;
         }
+        case "REF": {
+          const cl = c.clase as Clase;
+          if ((CLASES as readonly string[]).includes(cl)) {
+            refs.set(cl, { r: Number(c.r), g: Number(c.g), b: Number(c.b), c: Number(c.c) });
+            if (c.cal === "1") calibradas.add(cl); else calibradas.delete(cl);
+            pintarReferencias();
+          }
+          return true;
+        }
+        case "CAL":
+          enviar("REFS").catch(() => undefined);
+          return false;
         case "PARAM_FIN":
           pintarParams();
           return true;
@@ -294,11 +350,12 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
       $("s-muestra").style.background = COLOR_CLASE[cl] ?? "transparent";
       $("s-clase").textContent = NOMBRE_CLASE[cl] ?? cl;
       $("s-raw").textContent = `Color bruto: R ${s.cr} · V ${s.cg} · A ${s.cb} · C ${s.cc}`;
+      if (s.cr !== undefined) pintarDiagnostico({ r: Number(s.cr), g: Number(s.cg), b: Number(s.cb), c: Number(s.cc) });
     },
     alMostrar(v) {
       visible = v;
       sensores(v && $<HTMLInputElement>("sen-activo").checked).catch(() => undefined);
-      if (v) enviar("PARAM").catch(() => undefined);
+      if (v) { enviar("PARAM").catch(() => undefined); enviar("REFS").catch(() => undefined); }
     },
     alConectar() {
       params.clear();

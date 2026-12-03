@@ -170,6 +170,8 @@ void setup() {
   OUT.print(hwColorPresente() ? 1 : 0);
   OUT.print(F(" ajustes="));
   OUT.print(parametrosGuardados ? 1 : 0);
+  OUT.print(F(" colores="));
+  OUT.print(colorCalibradas());
   finLinea();
 }
 

@@ -2,7 +2,9 @@
 #include "mapa.h"
 #include <EEPROM.h>
 
-static const uint16_t MAGIA = 0xC0A5;
+static const uint16_t MAGIA = 0xC0A6;          // referencias + máscara de clases calibradas
+static const uint16_t MAGIA_ANTIGUA = 0xC0A5;   // versión anterior (sin máscara)
+static uint16_t calibradas = 0;                 // bit i = clase i calibrada con el sensor real
 static const int DIR_EEPROM = 0;
 static const float UMBRAL_DISTANCIA = 0.32f;   // más allá: C_INDEFINIDO
 
@@ -39,12 +41,18 @@ void colorReferencia(uint8_t clase, LecturaColor& l) { if (clase < N_CLASES) l =
 void colorIniciar() {
   uint16_t m;
   EEPROM.get(DIR_EEPROM, m);
-  if (m == MAGIA) EEPROM.get(DIR_EEPROM + 2, ref);
+  if (m == MAGIA || m == MAGIA_ANTIGUA) EEPROM.get(DIR_EEPROM + 2, ref);
+  if (m == MAGIA) EEPROM.get(DIR_EEPROM + 2 + sizeof(ref), calibradas);
+  else if (m == MAGIA_ANTIGUA) calibradas = (1u << N_CLASES) - 1;   // se supone calibrado
+  else calibradas = 0;
 }
+
+uint16_t colorCalibradas() { return calibradas; }
 
 static void guardar() {
   EEPROM.put(DIR_EEPROM, MAGIA);
   EEPROM.put(DIR_EEPROM + 2, ref);
+  EEPROM.put(DIR_EEPROM + 2 + sizeof(ref), calibradas);
 }
 
 void colorBorrarCalibracion() {
@@ -63,18 +71,29 @@ static void descriptor(const LecturaColor& l, float d[4]) {
 uint8_t colorClasificar(const LecturaColor& l, uint16_t mascara, float* distancia) {
   float d[4], e[4];
   descriptor(l, d);
+  // Suelo gris, suelo blanco y línea negra tienen el mismo efecto (no hay cubo):
+  // confundirlos entre sí no importa.
+  auto suelo = [](uint8_t c) { return c == C_SUELO_GRIS || c == C_SUELO_BLANCO || c == C_NEGRO; };
   uint8_t mejor = C_INDEFINIDO;
-  float dmin = 1e9;
+  float dmin = 1e9, dist[N_CLASES];
   for (uint8_t i = 0; i < N_CLASES; i++) {
+    dist[i] = 1e9;
     if (!(mascara & MASCARA(i))) continue;
     descriptor(ref[i], e);
     // la cromaticidad pesa más que la luminosidad (la iluminación varía)
-    float dist = 2.0f * (sq(d[0] - e[0]) + sq(d[1] - e[1]) + sq(d[2] - e[2]));
-    dist = sqrt(dist) + 0.6f * fabs(d[3] - e[3]);
-    if (dist < dmin) { dmin = dist; mejor = i; }
+    float dd = 2.0f * (sq(d[0] - e[0]) + sq(d[1] - e[1]) + sq(d[2] - e[2]));
+    dist[i] = sqrt(dd) + 0.6f * fabs(d[3] - e[3]);
+    if (dist[i] < dmin) { dmin = dist[i]; mejor = i; }
   }
   if (distancia) *distancia = dmin;
-  return dmin <= UMBRAL_DISTANCIA ? mejor : C_INDEFINIDO;
+  if (dmin > UMBRAL_DISTANCIA) return C_INDEFINIDO;
+  // Ambiguo entre dos clases que importan (p. ej. cubo rojo / suelo): mejor
+  // «indefinido» (se vuelve a mirar) que una decisión al azar.
+  for (uint8_t i = 0; i < N_CLASES; i++) {
+    if (i == mejor || dist[i] >= 1e8 || (suelo(i) && suelo(mejor))) continue;
+    if (dist[i] - dmin < 0.03f) return C_INDEFINIDO;
+  }
+  return mejor;
 }
 
 bool colorCalibrar(uint8_t clase, LecturaColor& media) {
@@ -89,6 +108,7 @@ bool colorCalibrar(uint8_t clase, LecturaColor& media) {
   if (n < 5) return false;
   media = {(uint16_t)(sr / n), (uint16_t)(sg / n), (uint16_t)(sb / n), (uint16_t)(sc / n)};
   ref[clase] = media;
+  calibradas |= 1u << clase;
   guardar();
   return true;
 }

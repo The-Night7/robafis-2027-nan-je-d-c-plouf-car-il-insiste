@@ -593,6 +593,7 @@ Res volverA(float tx, float ty) {
 // rozamiento. Bloqueo = el codificador casi no se mueve durante 150 ms.
 struct ResAct { bool bloqueado; long pos; bool sinCodificador; };
 static bool avisoSinCod[4] = {false, false, false, false};
+static bool sinCodificador[4] = {false, false, false, false};   // detectado en un movimiento anterior
 
 // Motor cuyo codificador no cuenta (o sin codificador): se mueve durante un
 // tiempo fijo en el sentido pedido (pinzaMs / brazoMs).
@@ -612,7 +613,10 @@ static Res moverPorTiempo(uint8_t m, int pwm, uint16_t ms, uint32_t t0) {
   return RES_OK;
 }
 
-static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutMs, ResAct& out) {
+// haciaTope: el movimiento va hacia un tope mecánico (abrir la pinza, subir el
+// brazo). Si entonces el codificador no cuenta nada, es que YA está en el tope
+// (no que falte el codificador), salvo si ya se sabe que no tiene.
+static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutMs, ResAct& out, bool haciaTope = false) {
   const uint32_t t0 = millis();
   uint32_t tVel = t0, tLento = 0;
   const long pInicio = hwPulsos(m);
@@ -628,13 +632,19 @@ static Res moverActuador(uint8_t m, long objetivo, int pwmMax, uint16_t timeoutM
     const long p = hwPulsos(m);
     const long e = objetivo - p;
     if (labs(e) <= 12) break;
+    if (labs(p - pInicio) >= 8) sinCodificador[m] = false;   // el codificador cuenta
     if (ahora - tVel >= 40) {
       vel = (p - pVel) * 1000.0f / (ahora - tVel);
       pVel = p;
       tVel = ahora;
     }
     // ¿el codificador no ha contado nada en 350 ms con el motor alimentado?
+    if (ahora - t0 > 350 && labs(p - pInicio) < 8 && haciaTope && !sinCodificador[m]) {
+      out.bloqueado = true;   // ya estaba contra el tope
+      break;
+    }
     if (ahora - t0 > 350 && labs(p - pInicio) < 8) {
+      sinCodificador[m] = true;
       out.sinCodificador = true;
       const int pwm = (objetivo > p ? 1 : -1) * pwmMax;
       const uint16_t ms = m == MOT_BRAZO ? BRAZO_MS_SIN_COD : PINZA_MS_SIN_COD;
@@ -673,7 +683,7 @@ Res pinzaAbrir() {
   Res r;
   if (PINZA_TOPE) {
     // hasta el tope mecánico de apertura, y ese punto pasa a ser el 0
-    r = moverActuador(MOT_PINZA, -(long)PINZA_PULSOS_CIERRE - 400, PINZA_PWM * 3 / 4, 2000, a);
+    r = moverActuador(MOT_PINZA, -(long)PINZA_PULSOS_CIERRE - 400, PINZA_PWM * 3 / 4, 2000, a, true);
     if (r != RES_OK) { estadoPinza = PZ_DESCONOCIDA; return r; }
     hwCero(MOT_PINZA);
   } else {
@@ -715,7 +725,7 @@ Res brazoSubir() {
   ResAct a;
   Res r;
   if (BRAZO_TOPE) {
-    r = moverActuador(MOT_BRAZO, -(long)BRAZO_PULSOS_BAJAR - 400, BRAZO_PWM, 2500, a);
+    r = moverActuador(MOT_BRAZO, -(long)BRAZO_PULSOS_BAJAR - 400, BRAZO_PWM, 2500, a, true);
     if (r != RES_OK) { estadoBrazo = BR_DESCONOCIDO; return r; }
     hwCero(MOT_BRAZO);
   } else {

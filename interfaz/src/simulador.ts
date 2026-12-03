@@ -42,6 +42,13 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
   };
   const enc: Record<string, number> = { IZQ: 0, DER: 0, PINZA: 0, BRAZO: 0 };
   let flujo = false;
+  const REF_NOMBRES = ["SUELO_GRIS", "SUELO_BLANCO", "NEGRO", "CUBO_AZUL", "CUBO_AMARILLO", "CUBO_ROJO",
+    "TARJ_VERDE", "TARJ_AMARILLA", "TARJ_NARANJA", "TARJ_ROJA", "TARJ_NEGRA"];
+  const refsSim: number[][] = [[420, 470, 400, 1300], [900, 980, 860, 2700], [60, 65, 60, 190], [120, 260, 520, 900],
+    [1000, 850, 260, 2100], [800, 200, 170, 1150], [220, 520, 260, 1000], [1000, 880, 300, 2200], [1000, 450, 200, 1650],
+    [780, 210, 190, 1180], [70, 75, 70, 220]];
+  let calMask = 0;
+  const LECTURA_ACTUAL = [430, 455, 410, 1280];
   let manualV = 0, manualW = 0, manualT = 0;
   const listarParam = () => {
     Object.entries(param).forEach(([k, v]) => emitir(`EV PARAM ${k}=${v}`));
@@ -148,10 +155,10 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
 
   const sensores = setInterval(() => {
     if (!flujo || modo === "MARCHA") return;
-    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=420 cg=470 cb=400 cc=1300 cl=SUELO_GRIS`);
+    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=SUELO_GRIS`);
   }, 200);
 
-  setTimeout(() => ev("HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0"), 200);
+  setTimeout(() => ev(`HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0 colores=${calMask}`), 200);
 
   function procesar(linea: string) {
     const [orden, ...resto] = linea.trim().split(/\s+/);
@@ -200,13 +207,19 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
         modo = "REPOSO"; accion = "REPOSO"; ruta = [];
         return ev("FIN txt=gobernador");
       case "ESTADO":
-        return ev(`ESTADO dur=${dur} est=${estIni} estr=${estr} yac=${yacConf} giro=1 color=1 version=SIM`);
+        return ev(`ESTADO dur=${dur} est=${estIni} estr=${estr} yac=${yacConf} giro=0 color=1 colores=${calMask} version=SIM`);
       case "COLOR":
         return ev("COLOR r=420 g=470 b=400 c=1300 clase=SUELO_GRIS d=0.010");
-      case "CAL":
-        return ev(`CAL clase=${arg} r=500 g=500 b=500 c=1500`);
+      case "CAL": {
+        const k = REF_NOMBRES.indexOf(arg.toUpperCase());
+        if (k < 0) return ev("CAL_ERR txt=clase_desconocida");
+        calMask |= 1 << k;
+        refsSim[k] = [...LECTURA_ACTUAL];   // lo que «ve» ahora el sensor simulado
+        return ev(`CAL clase=${REF_NOMBRES[k]} r=${refsSim[k][0]} g=${refsSim[k][1]} b=${refsSim[k][2]} c=${refsSim[k][3]}`);
+      }
       case "REFS":
-        return ev("REF clase=SUELO_GRIS r=420 g=470 b=400 c=1300");
+        REF_NOMBRES.forEach((n, k) => ev(`REF clase=${n} r=${refsSim[k][0]} g=${refsSim[k][1]} b=${refsSim[k][2]} c=${refsSim[k][3]} cal=${(calMask >> k) & 1}`));
+        return;
       case "PRUEBA":
         if (resto[0]?.toUpperCase() === "AVANZAR") return ev(`PRUEBA avanzar_cm=${resto[1]} pulsos_izq=1850 pulsos_der=1852 res=0`);
         return ev(`PRUEBA ${arg.replace(/\s+/g, "=")} res=0`);

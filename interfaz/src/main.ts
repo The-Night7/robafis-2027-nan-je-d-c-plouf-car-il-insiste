@@ -82,11 +82,12 @@ function recibir(linea: string) {
 }
 
 // Problemas de la puesta a punto, mostrados de forma permanente
-const problemas = { ajustes: false, giro: false, color: false };
+const problemas = { ajustes: false, giro: false, color: false, coloresFaltan: 0 };
 function pintarProblemas() {
   const l: string[] = [];
   if (problemas.ajustes) l.push("<b>Ajustes por defecto</b>: el robot no ha pasado la puesta a punto (o el firmware acaba de cambiar). Pestaña «Puesta a punto»: asistente pasos 1 a 9 y calibración de las orugas antes de jugar.");
   if (problemas.color) l.push("<b>Sensor de color no detectado</b>: el robot no podrá identificar los cubos ni la tarjeta.");
+  else if (problemas.coloresFaltan > 0) l.push(`<b>Colores sin calibrar (${problemas.coloresFaltan} de 11)</b>: el robot usa valores aproximados y confundirá los colores. «Puesta a punto» → Calibración de colores, con el brazo abajo y cada muestra bajo el sensor.`);
   const b = $("avisos-robot");
   b.hidden = l.length === 0 || !enlace;
   b.innerHTML = `<ul>${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
@@ -98,9 +99,14 @@ function alEvento(ev: Evento) {
     if (c.ajustes !== undefined) problemas.ajustes = c.ajustes === "0";
     if (c.giro !== undefined) problemas.giro = c.giro === "0";
     if (c.color !== undefined) problemas.color = c.color === "0";
+    if (c.colores !== undefined) {
+      const m = Number(c.colores);
+      problemas.coloresFaltan = [...Array(11).keys()].filter((i) => !((m >> i) & 1)).length;
+    }
     pintarProblemas();
   }
   if (ev.tipo === "PARAM_OK") { problemas.ajustes = false; pintarProblemas(); }
+  if (ev.tipo === "CAL") setTimeout(() => enviar("ESTADO"), 300);   // actualiza la máscara de colores
   if (puesta.alEvento(ev)) return;   // parámetros: no van al diario
   switch (ev.tipo) {
     case "INICIO":
@@ -380,6 +386,7 @@ $("botones-cal").replaceChildren(...CLASES.map(([id, nombre, color]) => {
   const b = document.createElement("button");
   b.className = "sec";
   b.innerHTML = `<span class="muestra" style="background:${color}"></span>${nombre}`;
+  b.dataset.clase = id;
   b.addEventListener("click", () => enviar(`CAL ${id}`));
   return b;
 }));

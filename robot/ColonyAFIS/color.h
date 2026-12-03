@@ -26,6 +26,7 @@ void colorIniciar();                                    // carga la calibración
 uint8_t colorClasificar(const LecturaColor& l, uint16_t mascara, float* distancia = nullptr);
 bool colorCalibrar(uint8_t clase, LecturaColor& media);  // promedia 20 lecturas y guarda
 void colorBorrarCalibracion();
+uint16_t colorCalibradas();   // máscara: bit i = clase i calibrada
 const char* nombreClase(uint8_t c);
 uint8_t claseDeNombre(const char* s);
 uint8_t recursoDeClase(uint8_t c);                      // cubo -> Recurso, si no R_NINGUNO

@@ -236,3 +236,16 @@ input[type="range"] { padding: 0; accent-color: var(--acento); }
 .avisos-robot b { color: var(--peligro); }
 @media (max-width: 700px) { .avisos-robot { margin: 10px 16px 0; } }
 .mando-diag { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 11px; word-break: break-word; }
+
+/* ---- Diagnóstico de color ---- */
+.botones-cal button.calibrado::after { content: "✓"; margin-left: auto; color: var(--ok); font-weight: 700; }
+.botones-cal button.sin-calibrar { border-style: dashed; }
+.diag-color { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: start; margin: 12px 0 4px; }
+.muestra-grande { width: 56px; height: 56px; border-radius: 10px; border: 1px solid var(--borde); display: block; }
+.dc-ranking { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+.dc-ranking li { margin: 1px 0; }
+.dc-ranking .barra-d { display: inline-block; height: 6px; border-radius: 3px; background: var(--acento); vertical-align: middle; margin-left: 6px; opacity: .7; }
+#dc-veredicto.ok { color: var(--ok); }
+#dc-veredicto.mal { color: var(--peligro); }
+.dc-avisos { font-size: 12px; color: var(--peligro); }
+.dc-avisos:empty { display: none; }

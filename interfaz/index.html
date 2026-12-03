@@ -333,6 +333,14 @@
       <h2>Calibración de colores</h2>
       <p class="ayuda">Brazo abajo, sensor sobre cada muestra a la distancia real de trabajo, y pulsar la clase. Se guarda en el robot. Comprobar después con «Sensores en vivo».</p>
       <div id="botones-cal" class="botones-cal"></div>
+      <div class="diag-color">
+        <span id="dc-muestra" class="muestra-grande"></span>
+        <div>
+          <b id="dc-veredicto">Sensor de color: esperando lecturas…</b>
+          <ol id="dc-ranking" class="dc-ranking"></ol>
+        </div>
+      </div>
+      <div id="dc-avisos" class="dc-avisos"></div>
       <div class="fila">
         <button id="btn-refs" class="sec ancho">Ver referencias</button>
         <button id="btn-borrar-cal" class="sec ancho">Borrar calibración</button>
