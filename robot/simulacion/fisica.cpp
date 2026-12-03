@@ -146,7 +146,11 @@ static void paso() {
   pulsosR[R_IZQ] += -vI * dt / CM_REAL;
   pulsosR[R_DER] += vD * dt / CM_REAL;
   const double v = (vI + vD) / 2 * DESLIZ;
-  const double w = (vD - vI) / VIA * 0.85 * 180 / M_PI;   // las orugas patinan en los giros
+  // las orugas patinan en los giros: 15 % de media, variable (±4 %) según el suelo
+  static double desliz = 0.85;
+  static uint32_t tDesliz = 0;
+  if (T - tDesliz > 2000) { tDesliz = T; desliz = 0.85 * (1 + azar(-0.04, 0.04)); }
+  const double w = (vD - vI) / VIA * desliz * 180 / M_PI;
   H += w * dt;
   X += v * dt * cos(H * M_PI / 180);
   Y += v * dt * sin(H * M_PI / 180);
