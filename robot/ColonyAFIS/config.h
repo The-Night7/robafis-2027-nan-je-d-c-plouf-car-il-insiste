@@ -118,6 +118,7 @@ static const float HUECOS_DX[3] = {-4.5f, 4.5f, 0.0f};
 #define DEF_BRAZO_PWM_SOSTENER 0       // >0 si el brazo cae solo por su peso (EEPROM)
 #define DEF_BRAZO_PULSOS_BAJAR 600     // recorrido arriba -> abajo (pulsos) (EEPROM)
 #define BRAZO_TIMEOUT_MS      2000
+#define DEF_LEER_TARJETA      1       // 0 si el sensor de color no puede ver el suelo (mira hacia delante) (EEPROM)
 #define DEF_TARJETA_CON_BRAZO_BAJADO 1    // 1 si el sensor de color va en la pinza/brazo (EEPROM)
 
 // ----------------------------------------------------------------------------

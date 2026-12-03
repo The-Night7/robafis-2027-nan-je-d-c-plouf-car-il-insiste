@@ -64,6 +64,7 @@ struct Parametros {
   int16_t brazoPulsos;
   int16_t brazoSostener;
   int8_t tarjetaBrazo;
+  int8_t leerTarjeta;
 };
 extern Parametros CFG;
 
@@ -136,3 +137,4 @@ bool hwGiroPresente();
 #define BRAZO_PULSOS_BAJAR (CFG.brazoPulsos)
 #define BRAZO_PWM_SOSTENER (CFG.brazoSostener)
 #define TARJETA_CON_BRAZO_BAJADO (CFG.tarjetaBrazo)
+#define LEER_TARJETA (CFG.leerTarjeta)

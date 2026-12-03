@@ -172,6 +172,8 @@ void setup() {
   OUT.print(parametrosGuardados ? 1 : 0);
   OUT.print(F(" colores="));
   OUT.print(colorCalibradas());
+  OUT.print(F(" tarjeta="));
+  OUT.print(LEER_TARJETA ? 1 : 0);
   finLinea();
 }
 

@@ -82,12 +82,12 @@ function recibir(linea: string) {
 }
 
 // Problemas de la puesta a punto, mostrados de forma permanente
-const problemas = { ajustes: false, giro: false, color: false, coloresFaltan: 0 };
+const problemas = { ajustes: false, giro: false, color: false, coloresFaltan: 0, coloresTotal: 9 };
 function pintarProblemas() {
   const l: string[] = [];
   if (problemas.ajustes) l.push("<b>Ajustes por defecto</b>: el robot no ha pasado la puesta a punto (o el firmware acaba de cambiar). Pestaña «Puesta a punto»: asistente pasos 1 a 9 y calibración de las orugas antes de jugar.");
   if (problemas.color) l.push("<b>Sensor de color no detectado</b>: el robot no podrá identificar los cubos ni la tarjeta.");
-  else if (problemas.coloresFaltan > 0) l.push(`<b>Colores sin calibrar (${problemas.coloresFaltan} de 11)</b>: el robot usa valores aproximados y confundirá los colores. «Puesta a punto» → Calibración de colores, con el brazo abajo y cada muestra bajo el sensor.`);
+  else if (problemas.coloresFaltan > 0) l.push(`<b>Colores sin calibrar (faltan ${problemas.coloresFaltan} de ${problemas.coloresTotal})</b>: el robot usa valores aproximados y confundirá los colores. «Puesta a punto» → Calibración de colores, con el brazo abajo y cada muestra bajo el sensor.`);
   const b = $("avisos-robot");
   b.hidden = l.length === 0 || !enlace;
   b.innerHTML = `<ul>${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
@@ -100,8 +100,12 @@ function alEvento(ev: Evento) {
     if (c.giro !== undefined) problemas.giro = c.giro === "0";
     if (c.color !== undefined) problemas.color = c.color === "0";
     if (c.colores !== undefined) {
+      // necesarios: los 3 cubos (bits 3-5), una referencia de blanco (gris 0 o blanco 1)
+      // y, si el sensor ve el suelo, las 5 tarjetas (bits 6-10)
       const m = Number(c.colores);
-      problemas.coloresFaltan = [...Array(11).keys()].filter((i) => !((m >> i) & 1)).length;
+      const necesarios = [3, 4, 5, ...(c.tarjeta === "0" ? [] : [6, 7, 8, 9, 10])];
+      problemas.coloresFaltan = necesarios.filter((i) => !((m >> i) & 1)).length + ((m & 3) ? 0 : 1);
+      problemas.coloresTotal = necesarios.length + 1;
     }
     pintarProblemas();
   }

@@ -27,11 +27,14 @@ function pintarReferencias() {
   });
   // Pares que el robot tiene que distinguir y que se parecen demasiado
   const avisos: string[] = [];
-  const faltan = CLASES.filter((c) => !calibradas.has(c));
+  const sinSuelo = params.get("leerTarjeta") === "0";
+  const faltan = CLASES.filter((c) => !calibradas.has(c) && !(sinSuelo && (c.startsWith("TARJ_") || c === "SUELO_GRIS" || c === "NEGRO")));
   if (faltan.length) avisos.push(`Sin calibrar (${faltan.length}): ${faltan.map((c) => NOMBRE[c]).join(", ")}. Con los valores por defecto el robot confunde los colores.`);
   const gan = ganancias(refs, calibradas);
   if (!calibradas.has("SUELO_GRIS") && !calibradas.has("SUELO_BLANCO"))
-    avisos.unshift("Empieza por el <b>suelo gris</b>: corrige el tinte de tu sensor para todos los demás colores (balance de blancos).");
+    avisos.unshift(params.get("leerTarjeta") === "0"
+      ? "Empieza por el <b>blanco</b>: pon una <b>hoja de papel blanco</b> delante del sensor (a la distancia del cubo) y pulsa «Suelo blanco». Corrige el tinte de tu sensor para todos los colores."
+      : "Empieza por el <b>suelo gris</b>: corrige el tinte de tu sensor para todos los demás colores (balance de blancos). Si el sensor no ve el suelo, usa una hoja blanca como «Suelo blanco».");
   for (const g of GRUPOS) {
     for (let i = 0; i < g.clases.length; i++) for (let j = i + 1; j < g.clases.length; j++) {
       if (equivalentes(g.clases[i], g.clases[j])) continue;
@@ -276,6 +279,15 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
       return [l, i];
     }));
   };
+  $("btn-suelo-no").addEventListener("click", async () => {
+    if (!exigir()) return;
+    await guardar({ leerTarjeta: 0 });
+    avisar("Guardado: el robot no irá a leer la tarjeta (estima el estado del territorio). Calibra el blanco con una hoja de papel y los 3 cubos.");
+  });
+  $("btn-suelo-si").addEventListener("click", async () => {
+    if (!exigir()) return;
+    await guardar({ leerTarjeta: 1 });
+  });
   $("btn-medidas").addEventListener("click", () => {
     if (!exigir()) return;
     const v: Record<string, string> = {};
@@ -321,6 +333,7 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
           return false;
         case "PARAM_FIN":
           pintarParams();
+          pintarReferencias();
           return true;
         case "MOVIDO":
           ultimoMovido = c;

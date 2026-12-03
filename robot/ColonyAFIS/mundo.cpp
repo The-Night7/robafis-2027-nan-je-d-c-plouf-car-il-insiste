@@ -42,7 +42,7 @@ float estabilidadEstimada() {
   return acotar(M.estabBase - M.drenajeRival * min);
 }
 uint8_t estadoEstimado() {
-  if (!M.estabConocida && M.tTarjeta == 0) return T_DESCONOCIDO;
+  if (!M.estabConocida && M.tTarjeta == 0 && LEER_TARJETA) return T_DESCONOCIDO;
   return estadoDeEstabilidad(estabilidadEstimada());
 }
 
@@ -305,7 +305,7 @@ Accion planificar() {
   for (uint8_t i = 0; i < 4; i++)
     if (fabs(e - (ESTADO_MIN[i] - 0.5f)) < 4) cercaUmbral = true;
   const float desde = (millis() - M.tTarjeta) / 1000.0f;
-  if (restanteS > 25 && (M.tTarjeta == 0 || desde > PERIODO_TARJETA_S || (cercaUmbral && desde > 60))) {
+  if (LEER_TARJETA && restanteS > 25 && (M.tTarjeta == 0 || desde > PERIODO_TARJETA_S || (cercaUmbral && desde > 60))) {
     a.tipo = A_LEER_TARJETA;
     return a;
   }

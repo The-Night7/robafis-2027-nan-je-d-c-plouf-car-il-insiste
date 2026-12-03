@@ -424,6 +424,7 @@ static void reiniciarMundo(double estabInicial, bool autotest) {
   if (autotest) { colocarCubo(1); cubos.back().tipo = R_AGUA; tipoYac[1] = R_AGUA; }
   else for (int i = 0; i < 3; i++) colocarCubo(i);
   setup();
+  if (getenv("SIM_SIN_TARJETA")) CFG.leerTarjeta = 0;   // el sensor de color no ve el suelo
   if (getenv("SIM_SIN_GIRO")) {
     CFG.giroscopio = 0;
     CFG.anchoVia = VIA / 0.85f;   // calibrado con el giro de 360° del asistente

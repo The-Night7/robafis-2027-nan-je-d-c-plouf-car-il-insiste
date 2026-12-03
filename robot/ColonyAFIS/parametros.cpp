@@ -4,7 +4,7 @@
 
 Parametros CFG;
 
-static const uint16_t MAGIA_PARAM = 0x5A07;   // cambiar si cambia la estructura
+static const uint16_t MAGIA_PARAM = 0x5A08;   // cambiar si cambia la estructura
 static const int DIR_PARAM = 256;
 
 const DescParam PARAMS[] = {
@@ -63,6 +63,7 @@ const DescParam PARAMS[] = {
   {"brazoPulsos", 'h', &CFG.brazoPulsos},
   {"brazoSostener", 'h', &CFG.brazoSostener},
   {"tarjetaBrazo", 'b', &CFG.tarjetaBrazo},
+  {"leerTarjeta", 'b', &CFG.leerTarjeta},
 };
 const uint8_t N_PARAMS = sizeof(PARAMS) / sizeof(PARAMS[0]);
 
@@ -122,6 +123,7 @@ void parametrosDefecto() {
   CFG.brazoPulsos = DEF_BRAZO_PULSOS_BAJAR;
   CFG.brazoSostener = DEF_BRAZO_PWM_SOSTENER;
   CFG.tarjetaBrazo = DEF_TARJETA_CON_BRAZO_BAJADO;
+  CFG.leerTarjeta = DEF_LEER_TARJETA;
 }
 
 bool parametrosGuardados = false;
