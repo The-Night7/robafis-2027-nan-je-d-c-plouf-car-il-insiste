@@ -253,6 +253,10 @@ void sensoresEnviar() {
   OUT.print(nombreClase(colorClasificar(l, MASCARA_YACIMIENTO, &d)));
   OUT.print(F(" ct="));
   OUT.print(nombreClase(colorClasificar(l, MASCARA_TARJETA, &d)));
+  OUT.print(F(" cgn="));
+  OUT.print(hwColorGanancia());
+  OUT.print(F(" csn="));
+  OUT.print(hwColorSenal());
   finLinea();
 }
 

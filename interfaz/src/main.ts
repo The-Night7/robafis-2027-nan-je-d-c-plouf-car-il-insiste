@@ -4,7 +4,7 @@
 import { conectarBle, conectarSerie, UUIDS_BLE_DEFECTO, type Enlace, type UuidsBle } from "./conexion";
 import { crearSimulador } from "./simulador";
 import { Mapa } from "./mapa";
-import { crearPuesta } from "./puesta";
+import { crearPuesta, senalColor } from "./puesta";
 import { crearMando } from "./mando";
 import {
   analizarLinea, describirEvento, prosperidad, COSTE, INFRAS, NOMBRE_ESTADO, NOMBRE_INFRA, NOMBRE_RECURSO,
@@ -387,7 +387,11 @@ $("botones-cal").replaceChildren(...CLASES.map(([id, nombre, color]) => {
   b.className = "sec";
   b.innerHTML = `<span class="muestra" style="background:${color}"></span>${nombre}`;
   b.dataset.clase = id;
-  b.addEventListener("click", () => enviar(`CAL ${id}`));
+  b.addEventListener("click", () => {
+    const s = senalColor();
+    if ((s === "D" || s === "S") && !confirm(`El sensor está ${s === "D" ? "demasiado LEJOS" : "demasiado CERCA"} de la muestra: la calibración será mala. ¿Calibrar de todos modos?`)) return;
+    enviar(`CAL ${id}`);
+  });
   return b;
 }));
 $("btn-refs").addEventListener("click", () => enviar("REFS"));

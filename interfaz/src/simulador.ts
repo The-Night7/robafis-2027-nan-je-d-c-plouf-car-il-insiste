@@ -155,7 +155,7 @@ export function crearSimulador(alRecibir: AlRecibir): Enlace {
 
   const sensores = setInterval(() => {
     if (!flujo || modo === "MARCHA") return;
-    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=${calMask & 1 ? "SUELO_GRIS" : "CUBO_AMARILLO"} ct=TARJ_NARANJA`);
+    emitir(`SEN ei=${enc.IZQ} ed=${enc.DER} ep=${enc.PINZA} eb=${enc.BRAZO} rum=${h.toFixed(1)} giro=1 us=999 lin=0 cr=${LECTURA_ACTUAL[0]} cg=${LECTURA_ACTUAL[1]} cb=${LECTURA_ACTUAL[2]} cc=${LECTURA_ACTUAL[3]} cl=${calMask & 1 ? "SUELO_GRIS" : "CUBO_AMARILLO"} ct=TARJ_NARANJA cgn=1 csn=B`);
   }, 200);
 
   setTimeout(() => ev(`HOLA robot=SIMULADOR version=1.0 giro=0 color=1 ajustes=0 colores=${calMask}`), 200);

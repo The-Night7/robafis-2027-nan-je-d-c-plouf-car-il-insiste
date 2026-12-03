@@ -37,4 +37,6 @@ float hwDistanciaUS();              // cm (999 si nada / sin sensor)
 uint8_t hwLinea();                  // bit0 = sensor izq. en negro, bit1 = sensor der. en negro
 
 bool hwColorPresente();
+uint8_t hwColorGanancia();          // 1, 2 o 16 (automática)
+char hwColorSenal();                // 'D' débil (lejos), 'B' buena, 'S' saturada (demasiado cerca)
 bool hwLeerColor(LecturaColor& l);  // true si hay una medida nueva

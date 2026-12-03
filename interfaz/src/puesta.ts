@@ -10,6 +10,10 @@ type Avisar = (txt: string) => void;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Última calidad de señal del sensor de color: D débil, B buena, S saturada */
+let senal = "?";
+export function senalColor(): string { return senal; }
+
 /** Referencias de color del robot (orden REFS) y clases calibradas de verdad */
 const refs = new Map<Clase, Rgbc>();
 const calibradas = new Set<Clase>();
@@ -365,6 +369,14 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
       $("s-clase").textContent = (NOMBRE_CLASE[cl] ?? cl) + (ct ? ` · tarjeta: ${NOMBRE_CLASE[ct] ?? ct}` : "");
       $("s-raw").textContent = `Color bruto: R ${s.cr} · V ${s.cg} · A ${s.cb} · C ${s.cc}`;
       if (s.cr !== undefined) pintarDiagnostico({ r: Number(s.cr), g: Number(s.cg), b: Number(s.cb), c: Number(s.cc) });
+      senal = s.csn ?? "?";
+      const dist = document.getElementById("dc-distancia");
+      if (dist && s.csn) {
+        const gan = `ganancia ×${s.cgn ?? 1}`;
+        if (s.csn === "D") { dist.textContent = `Distancia del sensor: DEMASIADO LEJOS (señal débil incluso a ${gan}). Acércalo a 0,5-2 cm del objeto.`; dist.className = "dc-distancia mal"; }
+        else if (s.csn === "S") { dist.textContent = "Distancia del sensor: DEMASIADO CERCA (saturado). Aléjalo un poco (0,5-2 cm)."; dist.className = "dc-distancia mal"; }
+        else { dist.textContent = `Distancia del sensor: bien (${gan}${s.cgn === "16" ? ", algo lejos" : ""}).`; dist.className = "dc-distancia ok"; }
+      }
     },
     alMostrar(v) {
       visible = v;

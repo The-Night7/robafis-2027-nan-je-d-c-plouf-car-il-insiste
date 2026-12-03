@@ -250,3 +250,5 @@ input[type="range"] { padding: 0; accent-color: var(--acento); }
 .dc-avisos { font-size: 12px; color: var(--peligro); }
 .dc-avisos:empty { display: none; }
 .dc-ranking b.ok { color: var(--ok); } .dc-ranking b.mal { color: var(--peligro); }
+.dc-distancia { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: var(--fondo); }
+.dc-distancia.ok { color: var(--ok); } .dc-distancia.mal { color: var(--peligro); font-weight: 600; }

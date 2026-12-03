@@ -227,16 +227,36 @@ float hwDistanciaUS() { return distUS; }
 uint8_t hwLinea() { return estadoLinea; }
 bool hwColorPresente() { return colorOk; }
 
+// Ganancia automática del BH1745 (×1, ×2, ×16): un objeto lejano refleja poca luz
+// del LED -> se sube la sensibilidad; demasiado cerca satura -> se baja. Las
+// lecturas se devuelven normalizadas a ×1 (la calibración sigue valiendo).
+static uint8_t gananciaColor = 1;
+static char senalColor = '?';   // D débil (lejos), B buena, S saturada (demasiado cerca)
+uint8_t hwColorGanancia() { return gananciaColor; }
+char hwColorSenal() { return senalColor; }
+
 bool hwLeerColor(LecturaColor& l) {
   const uint32_t ahora = millis();
 #if TIPO_SENSOR_COLOR == 1
-  if (ahora - tColor < 165) return false;
+  if ((int32_t)(ahora - tColor) < 165) return false;
   tColor = ahora;
   sensorColor.ColorDataRead();
-  l.r = sensorColor.ReturnRedData();
-  l.g = sensorColor.ReturnGreenData();
-  l.b = sensorColor.ReturnBlueData();
-  l.c = sensorColor.ReturnColorData();
+  const uint16_t cBruto = sensorColor.ReturnColorData();
+  const uint8_t g = gananciaColor;
+  l.r = (sensorColor.ReturnRedData() + g / 2) / g;
+  l.g = (sensorColor.ReturnGreenData() + g / 2) / g;
+  l.b = (sensorColor.ReturnBlueData() + g / 2) / g;
+  l.c = (cBruto + g / 2) / g;
+  senalColor = cBruto > 60000 ? 'S' : (g == 16 && cBruto < 800) ? 'D' : 'B';
+  // ajuste de la ganancia para la medida siguiente
+  uint8_t nueva = g;
+  if (cBruto < 700 && g < 16) nueva = g == 1 ? 2 : 16;
+  else if (cBruto > 52000 && g > 1) nueva = g == 16 ? 2 : 1;
+  if (nueva != g) {
+    gananciaColor = nueva;
+    sensorColor.writeReg(MODE_CONTROL2, 0x10 | (nueva == 1 ? 0x00 : nueva == 2 ? 0x01 : 0x02));
+    tColor = ahora + 170;   // la medida en curso mezcla las dos ganancias: se descarta
+  }
   return true;
 #elif TIPO_SENSOR_COLOR == 2
   if (ahora - tColor < 25) return false;

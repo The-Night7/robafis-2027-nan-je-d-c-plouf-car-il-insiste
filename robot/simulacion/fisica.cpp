@@ -338,6 +338,9 @@ void simColor(uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& c) {
     printf("[%7.2f s]   sensor color en (%.1f, %.1f) brazo=%.0f -> clase %d\n", T / 1000.0, sx, sy, posBrazo, clase);
   auto ruido = [](uint16_t v) { return (uint16_t)max(0.0, v * azar(0.95, 1.05)); };
   r = ruido(REF[clase][0]); g = ruido(REF[clase][1]); b = ruido(REF[clase][2]); c = ruido(REF[clase][3]);
+  if (getenv("SIM_COLOR_LEJOS")) {   // sensor a 3-4 cm: 8 veces menos luz reflejada
+    r /= 8; g /= 8; b /= 8; c /= 8;
+  }
   if (getenv("SIM_COLOR_SESGO")) {   // sensor real «tintado»: más rojo, mucho menos azul
     r = (uint16_t)(r * 1.30); b = (uint16_t)(b * 0.55); c = (uint16_t)(c * 1.1);
   }

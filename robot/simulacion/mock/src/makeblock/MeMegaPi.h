@@ -7,6 +7,7 @@
 #define PORT_8 8
 #define DIRECT_MODE 0x02
 #define S1_IN_S2_IN 0x00
+#define MODE_CONTROL2 0x42
 
 // Interfaz con la física (fisica.cpp)
 long simPulsos(int ranura);
@@ -61,10 +62,19 @@ class MeColorSensor {
  public:
   explicit MeColorSensor(uint8_t) {}
   void SensorInit() {}
-  void ColorDataRead() { simColor(r, g, b, c); }
+  void ColorDataRead() {
+    simColor(r, g, b, c);
+    auto amp = [this](uint16_t& v) { uint32_t x = (uint32_t)v * ganancia; v = x > 65535 ? 65535 : x; };
+    amp(r); amp(g); amp(b); amp(c);
+  }
   uint16_t ReturnRedData() { return r; }
   uint16_t ReturnGreenData() { return g; }
   uint16_t ReturnBlueData() { return b; }
   uint16_t ReturnColorData() { return c; }
+  int8_t writeReg(int16_t reg, uint8_t v) {
+    if (reg == 0x42) ganancia = (v & 3) == 0 ? 1 : (v & 3) == 1 ? 2 : 16;
+    return 0;
+  }
+  uint16_t ganancia = 1;
   uint16_t r = 0, g = 0, b = 0, c = 0;
 };
