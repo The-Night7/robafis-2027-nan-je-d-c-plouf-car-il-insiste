@@ -51,6 +51,8 @@ struct Parametros {
   int16_t brazoPwm;
   int16_t brazoPwmBajar;
   int8_t brazoTope;
+  int8_t giroscopio;
+  float sepLinea;
   int16_t pinzaPulsos;
   int16_t pinzaSostener;
   int16_t pinzaCubo;
@@ -98,7 +100,9 @@ void parametroImprimir(Print& p, const DescParam* d);
 #define DIST_LINEA_CM (CFG.distLinea)
 #define POSE_INICIAL_X (CFG.poseX)
 #define POSE_INICIAL_Y (CFG.poseY)
-#define Y_PASILLO (CFG.yPasillo)
+// Sin giroscopio el rumbo es menos preciso: el pasillo se aleja de los yacimientos
+bool hwGiroPresente();
+#define Y_PASILLO (CFG.yPasillo - (hwGiroPresente() ? 0.0f : DESVIO_PASILLO_SIN_GIRO))
 #define VEL_CRUCERO (CFG.velCrucero)
 #define VEL_LENTA (CFG.velLenta)
 #define VEL_BUSQUEDA (CFG.velBusqueda)
@@ -117,6 +121,8 @@ void parametroImprimir(Print& p, const DescParam* d);
 #define BRAZO_PWM (CFG.brazoPwm)
 #define BRAZO_PWM_BAJAR (CFG.brazoPwmBajar)
 #define BRAZO_TOPE (CFG.brazoTope)
+#define TIENE_GIROSCOPIO (CFG.giroscopio)
+#define SEP_LINEA_CM (CFG.sepLinea)
 #define PINZA_PULSOS_CIERRE (CFG.pinzaPulsos)
 #define PINZA_PWM_SOSTENER (CFG.pinzaSostener)
 #define PINZA_PULSOS_CUBO (CFG.pinzaCubo)

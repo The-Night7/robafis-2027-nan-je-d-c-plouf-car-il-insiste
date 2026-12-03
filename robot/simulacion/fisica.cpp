@@ -14,6 +14,8 @@
 #include "Wire.h"
 #include "config.h"
 #include "mapa.h"
+#include "hardware.h"
+#include "nucleo.h"
 #include <random>
 #include <vector>
 #include <string>
@@ -149,7 +151,7 @@ static void paso() {
   // las orugas patinan en los giros: 15 % de media, variable (±4 %) según el suelo
   static double desliz = 0.85;
   static uint32_t tDesliz = 0;
-  if (T - tDesliz > 2000) { tDesliz = T; desliz = 0.85 * (1 + azar(-0.04, 0.04)); }
+  if (T - tDesliz > 2000) { tDesliz = T; { const double var = getenv("SIM_DESLIZ_VAR") ? atof(getenv("SIM_DESLIZ_VAR")) : 0.04; desliz = 0.85 * (1 + azar(-var, var)); } }
   const double w = (vD - vI) / VIA * desliz * 180 / M_PI;
   H += w * dt;
   X += v * dt * cos(H * M_PI / 180);
@@ -352,11 +354,13 @@ size_t HardwareSerial::write(uint8_t c) {
     accPrev = acc;
   } else if (lineaSalida.rfind("TEL", 0) == 0 && T - tTel >= 15000) {
     tTel = T;
-    float ex = 0, ey = 0;
+    float ex = 0, ey = 0, eh = 0;
     sscanf(strstr(lineaSalida.c_str(), " x=") + 3, "%f", &ex);
     sscanf(strstr(lineaSalida.c_str(), " y=") + 3, "%f", &ey);
-    printf("[%7.2f s]     pose estimada (%.1f, %.1f) / real (%.1f, %.1f) -> error %.1f cm | estab real %.0f\n",
-           T / 1000.0, ex, ey, X, Y, hypot(ex - X, ey - Y), estab);
+    sscanf(strstr(lineaSalida.c_str(), " h=") + 3, "%f", &eh);
+    const double errH = fmod(eh - H + 540.0 + 3600.0, 360.0) - 180;
+    printf("[%7.2f s]     pose estimada (%.1f, %.1f) / real (%.1f, %.1f) -> error %.1f cm, rumbo %+.1f° | estab real %.0f\n",
+           T / 1000.0, ex, ey, X, Y, hypot(ex - X, ey - Y), errH, estab);
   }
   lineaSalida.clear();
   return 1;
@@ -407,7 +411,14 @@ static void reiniciarMundo(double estabInicial, bool autotest) {
   if (autotest) { colocarCubo(1); cubos.back().tipo = R_AGUA; tipoYac[1] = R_AGUA; }
   else for (int i = 0; i < 3; i++) colocarCubo(i);
   setup();
-  if (getenv("SIM_SIN_GIRO")) CFG.anchoVia = VIA / 0.85f;   // calibrado con un giro de 360°
+  if (getenv("SIM_SIN_GIRO")) {
+    CFG.giroscopio = 0;
+    CFG.anchoVia = VIA / 0.85f;   // calibrado con el giro de 360° del asistente
+  } else {
+    CFG.giroscopio = 1;           // robot con giroscopio montado
+    hwGiroCalibrar();
+    reiniciarPose(POSE_INICIAL_X, POSE_INICIAL_Y, POSE_INICIAL_RUMBO);
+  }
 }
 
 static int puntos() {

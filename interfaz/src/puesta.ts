@@ -111,8 +111,15 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
   });
 
   // Giroscopio
-  $("btn-auto-giro").addEventListener("click", () => {
+  $("btn-giro-no").addEventListener("click", async () => {
     if (!exigir()) return;
+    await guardar({ giroscopio: 0 });
+    $("est-giro").textContent = "✔ Sin giroscopio: rumbo con las orugas, recalibrado en las líneas negras. Haz ahora el paso 7.";
+    $("paso-360").hidden = false;
+  });
+  $("btn-giro-si").addEventListener("click", async () => {
+    if (!exigir()) return;
+    await guardar({ giroscopio: 1 });
     $("est-giro").textContent = "Girando…";
     enviar("AUTO GIRO");
   });
@@ -251,7 +258,7 @@ export function crearPuesta(enviar: Enviar, avisar: Avisar, puedeMover: () => bo
           return false;
         case "GIRO_AUTO":
           $("est-giro").textContent = c.giroscopio === "0"
-            ? "⚠ No se detecta el giroscopio: para los partidos es imprescindible (revisa el cable)."
+            ? "⚠ No se detecta el giroscopio: revisa su cable, o responde «No» si el robot no tiene."
             : c.fiable === "0"
               ? "⚠ El robot apenas ha girado: completa antes los pasos 1 y 2."
               : `✔ Giroscopio correcto${c.cambiado === "1" ? " (signo corregido y guardado)" : ""}: ${c.delta}° medidos.`;

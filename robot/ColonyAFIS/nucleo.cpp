@@ -33,6 +33,8 @@ void aviso(const __FlashStringHelper* txt) { evento(F("AVISO")); OUT.print(F(" t
 // Odometría
 // ---------------------------------------------------------------------------
 static long pIzqPrev = 0, pDerPrev = 0;
+static float sAcum = 0;   // distancia recorrida por el centro (cm, con signo)
+static float giroDesdeFix = 0;   // grados girados desde la última recalibración del rumbo
 static float rumboOffset = 0;
 
 // Rumbo del giroscopio corregido de su deriva. Cada vez que las orugas están
@@ -84,8 +86,10 @@ static void odometria() {
                                   : R.pose.h + (dD - dI) / ANCHO_VIA_CM * RAD_TO_DEG;
   float hMedio = (R.pose.h + hNuevo) * 0.5f * DEG_TO_RAD;
   float d = (dI + dD) * 0.5f;
+  sAcum += d;
   R.pose.x += d * cos(hMedio);
   R.pose.y += d * sin(hMedio);
+  giroDesdeFix += fabs(hNuevo - R.pose.h);
   R.pose.h = hNuevo;
 }
 
@@ -164,14 +168,77 @@ uint32_t msEnYacimiento() { return R.yacActual >= 0 ? millis() - R.tEntradaYac :
 
 static uint8_t lineaPrev = 0;
 
+// ---------------------------------------------------------------------------
+// Rumbo absoluto a partir de las líneas negras horizontales conocidas
+// ---------------------------------------------------------------------------
+// Al cruzar una línea horizontal con rumbo casi vertical, los dos sensores del
+// sigue-líneas (separados SEP_LINEA_CM) la tocan con un desfase de distancia Δ:
+// el ángulo del robot respecto a la perpendicular es asin(Δ / SEP). Se mide al
+// entrar en la línea y al salir de ella. Imprescindible sin giroscopio: el error
+// de rumbo de los giros (deslizamiento de las orugas) se pone a cero en cada viaje.
+struct Cruce { float sI, sD; bool hayI, hayD; float s0; };
+static Cruce subida = {0, 0, false, false, 0}, bajada = {0, 0, false, false, 0};
+static uint8_t lineaBitsPrev = 0;
+static float sPrevLinea = 0;
+static uint8_t correccionesRumbo = 0;
+
+static bool lineaHorizontalConocida(float sx, float sy, float s) {
+  if (fabs(sy - LINEA_COLONIA_Y) < 4.0f) return true;                       // línea de la colonia
+  for (uint8_t i = 0; i < N_YAC; i++)                                       // borde inferior de un yacimiento
+    if (s > 0 && fabs(sy - YAC_Y0) < 4.0f && fabs(sx - YAC_CX[i]) < YAC_LADO / 2 - 2) return true;
+  for (uint8_t z = 1; z < N_ZONAS; z++)                                     // borde superior de una zona
+    if (s < 0 && fabs(sy - ZONA_Y1) < 4.0f && fabs(sx - zonaCX(z)) < ZONA_LADO / 2 - 2) return true;
+  return false;
+}
+
+static void aplicarCruce(Cruce& c, float s) {
+  const float delta = c.sI - c.sD;
+  c.hayI = c.hayD = false;
+  if (fabs(delta) > 0.8f * SEP_LINEA_CM) return;                 // incoherente
+  const float desv = asin(constrain(delta / SEP_LINEA_CM, -0.7f, 0.7f)) * RAD_TO_DEG;
+  const float medido = (s > 0 ? 90.0f : 270.0f) + desv;
+  const float corr = difAngulo(medido, R.pose.h);
+  if (fabs(corr) > 15) return;                                   // demasiado lejos: no fiable
+  R.pose.h += (hwGiroPresente() ? 0.3f : 0.8f) * corr;
+  correccionesRumbo++;
+  giroDesdeFix = 0;
+}
+
+// Movimiento en línea recta (sin pivotar): +1 hacia delante, -1 marcha atrás, 0 otro
+static int8_t sentidoRecto = 0;
+
+static void medirRumboConLinea(uint8_t l, float sx, float sy, float h) {
+  const float ds = sAcum - sPrevLinea;
+  sentidoRecto = fabs(velGiro()) < 15.0f && fabs(ds) > 0.001f ? (ds > 0 ? 1 : -1) : 0;
+  const bool avanza = sentidoRecto > 0;   // el ángulo solo se mide hacia delante
+  sPrevLinea = sAcum;
+  const uint8_t sube = l & ~lineaBitsPrev, baja = lineaBitsPrev & ~l;
+  lineaBitsPrev = l;
+  const float s = sin(h);
+  if (!avanza || fabs(s) < 0.94f || !lineaHorizontalConocida(sx, sy, s)) {
+    subida.hayI = subida.hayD = bajada.hayI = bajada.hayD = false;
+    return;
+  }
+  Cruce* cs[2] = {&subida, &bajada};
+  const uint8_t flancos[2] = {sube, baja};
+  for (uint8_t k = 0; k < 2; k++) {
+    Cruce& c = *cs[k];
+    if ((c.hayI || c.hayD) && sAcum - c.s0 > 3.0f) c.hayI = c.hayD = false;   // el otro no llegó
+    if (flancos[k] & 1) { c.sI = sAcum; if (!c.hayI && !c.hayD) c.s0 = sAcum; c.hayI = true; }
+    if (flancos[k] & 2) { c.sD = sAcum; if (!c.hayI && !c.hayD) c.s0 = sAcum; c.hayD = true; }
+    if (c.hayI && c.hayD) aplicarCruce(c, s);
+  }
+}
+
 static void vigilarLineas() {
   uint8_t l = hwLinea();
   bool flanco = l && !lineaPrev;
   lineaPrev = l;
-  if (!l) return;
   const float h = R.pose.h * DEG_TO_RAD;
   const float sx = R.pose.x + DIST_LINEA_CM * cos(h);
   const float sy = R.pose.y + DIST_LINEA_CM * sin(h);
+  medirRumboConLinea(l, sx, sy, h);
+  if (!l) return;
 
   // 1) Línea negra cerca del borde del terreno o de la colonia rival y que no es
   //    una línea interior conocida: el robot está saliendo -> parada automática.
@@ -186,20 +253,31 @@ static void vigilarLineas() {
     paradaEmergencia(F("LINEA_INESPERADA"));
     return;
   }
-  if (!flanco) return;
+  if (!flanco || sentidoRecto == 0) return;   // al pivotar el sensor barre un arco: no fiable
 
   // 2) Recalibración de y con las líneas horizontales conocidas (rumbo casi vertical)
   const float s = sin(h);
   if (fabs(s) < 0.87f) return;   // más de 30° de la vertical: no fiable
-  float yLinea = -1;
-  if (fabs(sy - LINEA_COLONIA_Y) < 5.0f) yLinea = LINEA_COLONIA_Y;
-  else if (s > 0 && fabs(sy - YAC_Y0) < 4.0f) {
-    for (uint8_t i = 0; i < N_YAC; i++)
-      if (fabs(sx - YAC_CX[i]) < YAC_LADO / 2 - 1) yLinea = YAC_Y0;
+  // Líneas horizontales candidatas en esta x. Solo se corrige si la más cercana
+  // es inequívoca: a menos de 3,5 cm y la siguiente al menos 3 cm más lejos (la
+  // línea de la colonia y el borde de los yacimientos están a 10 cm: confundirlas
+  // desplazaría la posición 10 cm de golpe).
+  float cand[3];
+  uint8_t n = 0;
+  cand[n++] = LINEA_COLONIA_Y;
+  for (uint8_t i = 0; i < N_YAC; i++)
+    if (fabs(sx - YAC_CX[i]) < YAC_LADO / 2 - 1) cand[n++] = YAC_Y0;
+  for (uint8_t z = 1; z < N_ZONAS && n < 3; z++)
+    if (fabs(sx - zonaCX(z)) < ZONA_LADO / 2 - 1) cand[n++] = ZONA_Y1;
+  float yLinea = -1, d1 = 1e9, d2 = 1e9;
+  for (uint8_t i = 0; i < n; i++) {
+    const float d = fabs(sy - cand[i]);
+    if (d < d1) { d2 = d1; d1 = d; yLinea = cand[i]; }
+    else if (d < d2) d2 = d;
   }
-  if (yLinea < 0) return;
-  // El primer borde detectado depende del sentido de la marcha
-  const float yBorde = s > 0 ? yLinea - ANCHO_LINEA / 2 : yLinea + ANCHO_LINEA / 2;
+  if (d1 > 3.5f || d2 - d1 < 3.0f) return;
+  // El primer borde detectado depende del sentido de la marcha (y del rumbo)
+  const float yBorde = s * sentidoRecto > 0 ? yLinea - ANCHO_LINEA / 2 : yLinea + ANCHO_LINEA / 2;
   R.pose.y += 0.8f * (yBorde - sy);
 }
 
@@ -388,11 +466,33 @@ Res alPasillo() {
   return irA(R.pose.x, Y_PASILLO);
 }
 
+// Recalibración del rumbo y de y: mirando hacia los yacimientos, el sigue-líneas
+// cruza la línea de la colonia (ida y vuelta) y el robot vuelve al pasillo.
+Res recalibrarConLineaColonia() {
+  Res r = girarA(90);
+  if (r != RES_OK) return r;
+  const float yAntes = LINEA_COLONIA_Y - ANCHO_LINEA - 1.5f - DIST_LINEA_CM;
+  const float yDespues = LINEA_COLONIA_Y + ANCHO_LINEA + 1.5f - DIST_LINEA_CM;
+  if (R.pose.y > yAntes) {
+    r = avanzar(-(R.pose.y - yAntes), VEL_LENTA, F_SALIDA | F_IGNORAR_US);
+    if (r != RES_OK) return r;
+  }
+  r = avanzar(yDespues - R.pose.y, VEL_LENTA, F_IGNORAR_US);
+  if (r != RES_OK) return r;
+  return avanzar(-(R.pose.y - Y_PASILLO), VEL_LENTA, F_SALIDA | F_IGNORAR_US);
+}
+
 Res porPasilloA(float x) {
   Res r = alPasillo();
   if (r != RES_OK) return r;
   const float dx = x - R.pose.x;
   if (fabs(dx) <= 1.5f) return RES_OK;
+  // Sin giroscopio: antes de un recorrido largo con mucho giro acumulado desde la
+  // última línea, recalibrar el rumbo (si no, un error de 8° = 8 cm en 60 cm).
+  if (!hwGiroPresente() && giroDesdeFix > 100 && fabs(dx) > 20) {
+    r = recalibrarConLineaColonia();
+    if (r != RES_OK) return r;
+  }
   r = girarA(dx > 0 ? 0 : 180);
   if (r != RES_OK) return r;
   return avanzar(fabs(dx), VEL_CRUCERO);
@@ -463,7 +563,7 @@ Res acercarA(float px, float py, float adelante, int8_t zonaDestino, float& tx, 
     const float ux = (px - x) / d, uy = (py - Y_PASILLO) / d;
     const float cx = px - adelante * ux, cy = py - adelante * uy;
     float c = costeGiroEn(x, Y_PASILLO) + costeTrayecto(x, Y_PASILLO, cx, cy, zonaDestino) +
-              fabs(x - R.pose.x) / 6.0f + fabs(atan2(uy, ux) * RAD_TO_DEG + 90) / 20.0f;
+              fabs(x - R.pose.x) / 6.0f + fabs(atan2(uy, ux) * RAD_TO_DEG + 90) / (hwGiroPresente() ? 20.0f : 2.5f);
     if (c < mejorC) { mejorC = c; mejorX = x; ex = cx; ey = cy; }
   }
   tx = mejorX;

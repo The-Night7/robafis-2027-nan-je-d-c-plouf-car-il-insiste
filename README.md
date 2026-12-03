@@ -63,9 +63,10 @@ en la EEPROM del robot. `config.h` solo contiene los valores por defecto.
    los puertos). El sentido del motor y el del codificador se corrigen solos.
    Después, **«Calibración automática de las orugas»**: el robot avanza ~30 cm y mide la fuerza
    de cada motor (PWM de arranque y PWM por cm/s) para que las dos orugas vayan igual de rápido.
-3. **Paso 5, giroscopio**: el robot gira un poco y corrige solo el signo. **El giroscopio es
-   imprescindible para los partidos**: sin él la posición deriva en cada giro (comprobado en la
-   simulación: el auto-test funciona, un partido completo no).
+3. **Paso 5, ¿giroscopio?**: «Sí» si el Me 3-Axis Gyro está montado (el robot corrige solo su
+   signo), «No» si no lo hay (ajuste por defecto). **Sin giroscopio**, hacer el **paso 7**: girar
+   360°, medir el ángulo real y aplicarlo. Repetirlo 3 veces: si varía más de ±7°, los giros no
+   son repetibles (tensión / limpieza de las orugas) y el robot se perderá en los partidos.
 4. **Paso 6, distancia**: «Avanzar 50 cm», medir con una regla, escribir el valor, «Aplicar».
 5. **Pasos 8-9**: «Abrir hasta el tope» / «Subir hasta el tope» (posición 0), luego llevar la
    pinza y el brazo con los botones finos y guardar «cerrada sin cubo», «cerrada con cubo» y
@@ -104,6 +105,14 @@ en la EEPROM del robot. `config.h` solo contiene los valores por defecto.
   codificador se pone a 0: el estado (abierta / cerrada / con cubo / brazo arriba / abajo) se
   relee en cada ciclo y se muestra en la interfaz. Si el cubo cae durante el transporte, la pinza
   (que sigue apretando) lo nota: evento `CUBO_PERDIDO`.
+- **Sin giroscopio** (ajuste `giroscopio = 0`): el rumbo sale de los codificadores y se
+  **recalibra con las líneas negras**: al cruzar una línea horizontal conocida, los dos sensores
+  del sigue-líneas la tocan con un desfase que da el ángulo exacto del robot. El robot cruza la
+  línea de la colonia antes de cada entrada en un yacimiento y, si ha girado mucho desde la
+  última línea, antes de cada recorrido largo por el pasillo (que además está 3 cm más lejos de
+  los yacimientos). La corrección de y solo se aplica si la línea es inequívoca (la colonia y los
+  yacimientos están a 10 cm). Simulación con giros repetibles a ±2 %: 7/7 partidos sin
+  infracción, 1-4 infraestructuras; con ±4 % ya no es fiable.
 - **Deriva del giroscopio**: cada vez que el robot está parado se mide la deriva y se resta.
 - **Tarjeta de estado**: hasta 3 lecturas en posiciones distintas; un cambio de 2 estados o más
   respecto a la estimación (o un colapso) debe confirmarse con una segunda lectura.
@@ -161,8 +170,10 @@ estático, un motor 10 % más débil, pilas que se descargan y una pinza/brazo q
 posición cualquiera. Resultados actuales: 10/10 auto-tests correctos (18-37 s, límite 120 s),
 5/5 partidos de 6 min sin ninguna infracción (3-4 infraestructuras) y, en `control`: giros con
 error < 1,5°, el centro se desplaza < 0,5 cm al pivotar, avances de 50 cm con error y desvío
-< 0,3 cm, pinza con y sin cubo bien detectada. `SIM_TRAZA=1` muestra toda la telemetría y `SIM_SIN_GIRO=1` simula un robot
-sin giroscopio.
+< 0,3 cm, pinza con y sin cubo bien detectada. `SIM_TRAZA=1` muestra toda la telemetría, `SIM_SIN_GIRO=1` simula un robot
+sin giroscopio y `SIM_DESLIZ_VAR=0.02` fija la variabilidad del deslizamiento en los giros
+(±2 %; por defecto ±4 %). `SIM_US_BLOQUEADO=1` y `SIM_COD_IZQ_AL_REVES=1` reproducen un
+ultrasonido tapado y un codificador mal configurado.
 
 ---
 

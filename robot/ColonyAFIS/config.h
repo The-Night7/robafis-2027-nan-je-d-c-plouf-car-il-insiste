@@ -33,7 +33,9 @@
 // Sensor de color: 1 = Me Color Sensor (Makeblock, BH1745), 2 = TCS34725 genérico
 #define TIPO_SENSOR_COLOR     1
 
-#define USAR_GIROSCOPIO       1      // 0 = rumbo estimado solo con los codificadores
+#define USAR_GIROSCOPIO       1      // compilar el soporte del giroscopio (se activa con el ajuste «giroscopio»)
+#define DEF_GIROSCOPIO        0      // 1 si el robot tiene el Me 3-Axis Gyro montado (EEPROM)
+#define DEF_SEP_LINEA         1.4f   // distancia entre los 2 sensores del sigue-líneas, cm (EEPROM)
 #define DEF_SIGNO_GIROSCOPIO (+1)    // +1 si el ángulo Z crece al girar a la izquierda (EEPROM)
 #define USAR_ULTRASONIDO      1
 #define USAR_SIGUELINEAS      1
@@ -82,6 +84,7 @@
 #define DEF_GIRO_VEL_MAX      140.0f // °/s (EEPROM)
 #define DEF_GIRO_ACEL         350.0f // °/s² (EEPROM)
 #define TOLERANCIA_GIRO       1.5f    // grados
+#define DESVIO_PASILLO_SIN_GIRO 3.0f   // cm más abajo sin giroscopio
 #define DEF_Y_PASILLO         29.0f   // carril de circulación (centro del robot) entre zonas y yacimientos (EEPROM)
 // Los cubos se depositan en la parte baja de la zona para que ningún giro en el
 // pasillo los toque. Tres huecos por zona (desfase en x).

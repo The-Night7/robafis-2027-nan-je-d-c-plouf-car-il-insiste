@@ -134,6 +134,15 @@ Res misionRecoger(int8_t yac, uint16_t aceptar, uint8_t& recogido) {
     }
     r = girarA(90);
     if (r != RES_OK) return r;
+    // 1b) Recalibración: el sigue-líneas se coloca justo antes de la línea de la
+    //     colonia y la cruza al avanzar -> rumbo e y corregidos antes de entrar.
+    if (carril == 0) {
+      const float yAntes = LINEA_COLONIA_Y - ANCHO_LINEA - 1.5f - DIST_LINEA_CM;
+      if (R.pose.y > yAntes) {
+        r = avanzar(-(R.pose.y - yAntes), VEL_LENTA, F_SALIDA | F_IGNORAR_US);
+        if (r != RES_OK) return r;
+      }
+    }
     // 2) Acercarse hasta justo antes de la línea del yacimiento
     if (R.pose.y < yEspera - 0.5f) {
       r = avanzar(yEspera - R.pose.y, VEL_CRUCERO);

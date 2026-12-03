@@ -198,6 +198,7 @@ static void ordenParam(char* args) {
       return;
     }
   }
+  if (copia.giroscopio != CFG.giroscopio) hwGiroCalibrar();   // activar / desactivar el giroscopio
   parametrosGuardar();
   reiniciarPose(R.pose.x, R.pose.y, R.pose.h);
   evento(F("PARAM_OK"));
@@ -387,7 +388,7 @@ void comandosIniciarEscenario(uint8_t escenario) {
   R.zonaObjetivo = -1;
   g_abortar = false;
   marcarEnlace();
-  if (!hwGiroPresente() && escenario == E_PARTIDA) aviso(F("sin_giroscopio_la_posicion_derivara"));
+  if (TIENE_GIROSCOPIO && !hwGiroPresente() && escenario == E_PARTIDA) aviso(F("giroscopio_no_responde"));
   evento(F("INICIO"));
   OUT.print(F(" escenario="));
   OUT.print(escenario == E_PARTIDA ? F("PARTIDA") : F("AUTOTEST"));

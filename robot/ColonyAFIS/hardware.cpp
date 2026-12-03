@@ -140,6 +140,7 @@ void hwIniciar() {
 
 void hwGiroCalibrar() {
 #if USAR_GIROSCOPIO
+  if (!TIENE_GIROSCOPIO) { giroOk = false; return; }
   hwParar();
   giro.begin();   // incluye la calibración del cero
   giro.update();

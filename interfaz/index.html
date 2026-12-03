@@ -244,8 +244,9 @@
       </div>
 
       <div class="paso">
-        <div class="paso-cab"><span class="num">5</span><b>Giroscopio</b><button id="btn-auto-giro" class="sec peq">Comprobar</button></div>
-        <div class="estado" id="est-giro">El robot gira un poco a la izquierda y corrige solo el signo del giroscopio.</div>
+        <div class="paso-cab"><span class="num">5</span><b>¿Tu robot tiene giroscopio?</b>
+          <button id="btn-giro-si" class="sec peq">Sí</button><button id="btn-giro-no" class="sec peq">No</button></div>
+        <div class="estado" id="est-giro">«Sí»: el robot gira un poco y corrige solo el signo del giroscopio. «No»: el rumbo se calcula con las orugas y se recalibra con las líneas negras (hacer el paso 7).</div>
       </div>
       <div class="paso">
         <div class="paso-cab"><span class="num">6</span><b>Distancia</b><button id="btn-dist" class="sec peq">Avanzar 50 cm</button></div>
@@ -254,7 +255,8 @@
         <div class="estado" id="est-dist"></div>
       </div>
       <div class="paso" id="paso-360" hidden>
-        <div class="paso-cab"><span class="num">7</span><b>Giro (solo sin giroscopio)</b><button id="btn-360" class="sec peq">Girar 360°</button></div>
+        <div class="paso-cab"><span class="num">7</span><b>Giro (sin giroscopio)</b><button id="btn-360" class="sec peq">Girar 360°</button></div>
+        <div class="estado">Marca en el suelo hacia dónde mira el robot, «Girar 360°» y mide cuánto ha girado de verdad (p. ej. 330° si se queda corto 30°). Repite 3 veces: si los resultados varían más de ±7°, los giros no son repetibles (revisa la tensión y la limpieza de las orugas) y el robot se perderá en los partidos.</div>
         <div class="fila fila-peq"><label class="campo corto">Ángulo real girado (°)<input type="number" id="giro-real" step="5" /></label>
           <button id="btn-360-aplicar" class="prim peq">Aplicar</button></div>
       </div>
